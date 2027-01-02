@@ -1446,6 +1446,7 @@
     heldKeys: {},             // the pitch each key held down is playing
     sounding: {},             // the notes being played by hand: their tone, and the tick they began on
     recording: null,          // {voice, from, notes, begunAt} while Record is on
+    midi: null,               // {access, pedal, ringing, names} while MIDI keyboards are listened to
     snapTo: 16,           // a sixteenth, as Snap says it
 
     /* Snap in the score's own steps: half the scores YuE2 writes count in thirty-seconds. */
@@ -1536,6 +1537,14 @@
         keys.textContent = t('Keyboard');
         keys.addEventListener('click', function () { self.toggleKeyboard(); keys.blur(); });
         sound.appendChild(keys);
+        if (navigator.requestMIDIAccess) {          // not in Safari, nor at an address that is neither this computer's nor https
+          var midi = document.createElement('button');
+          midi.id = 'roll-midi';
+          midi.className = 'ghost compact';
+          midi.textContent = t('MIDI');             // no longer, or the toolbar takes one more row from the grid
+          midi.addEventListener('click', function () { self.toggleMidi(); midi.blur(); });
+          sound.appendChild(midi);
+        }
         // A list just chosen from would take the next letters for itself.
         sound.parentNode.addEventListener('change', function (e) { if (e.target.tagName === 'SELECT') { e.target.blur(); } });
         window.addEventListener('keyup', function (e) { self.releaseKey(e.code); }, true);
@@ -1939,6 +1948,7 @@
       }
       if (currentInstrument !== 'synth' && this.model) {
         preloadSamplesForNotes(getAllModelPitches(this.model), currentInstrument);
+        this.loadKeyboard();
       }
       this.ensureSounds();
     },
@@ -2035,6 +2045,7 @@
       var voices = (this.model && this.model.voices) || [];
       this.setVoice(voices.length && voices.indexOf('Vocal') === -1 ? voices[0] : 'Vocal', false);
       this.ensureSounds();
+      this.recallMidi();
     },
 
     renderAll: function () {
@@ -2154,22 +2165,22 @@
     },
 
     /* ------------------------------------------------ Playing by hand */
-    /* A note played by hand, on the piano at the left or the computer keyboard: it sounds until it is let go, and while
-       Record is on it goes into the score. */
-    noteOn: function (pitch) {
+    /* A note played by hand, on the piano at the left, the computer keyboard or a MIDI one: it sounds until it is let go, and
+       while Record is on it goes into the score.  `ago` is how many seconds since the key moved, where that is known. */
+    noteOn: function (pitch, ago) {
       if (this.sounding[pitch] || pitch < MIN_PITCH || pitch > MAX_PITCH) { return; }
       if (this.recording && !this.recording.waiting) { this.recording.begun = true; }
-      this.sounding[pitch] = { tone: playTone(pitch, 8, this.currentVoice), from: this.recording && this._tickNow ? this._tickNow() : null };
+      this.sounding[pitch] = { tone: playTone(pitch, 8, this.currentVoice), from: this.recording && this._tickNow ? this._tickNow(ago) : null };
       this.pressPiano(pitch, true);
     },
 
-    noteOff: function (pitch) {
+    noteOff: function (pitch, ago) {
       var note = this.sounding[pitch];
       if (!note) { return; }
       delete this.sounding[pitch];
       endTone(note.tone);
       this.pressPiano(pitch, false);
-      if (this.recording && this._tickNow && note.from !== null) { this.writeDown(pitch, note.from, this._tickNow()); }
+      if (this.recording && this._tickNow && note.from !== null) { this.writeDown(pitch, note.from, this._tickNow(ago)); }
     },
 
     pressPiano: function (pitch, down) {
@@ -2241,11 +2252,12 @@
       else if (top < scroll.scrollTop) { scroll.scrollTop = top; }
     },
 
-    /* The sounds under the letters, ready before the first is pressed. */
+    /* The sounds under the letters, and a MIDI keyboard's middle four octaves, ready before the first is pressed. */
     loadKeyboard: function () {
-      if (!this.keyboardOn) { return; }
-      var base = this.keyboardBase;
-      preloadSamplesForNotes(Object.keys(KEY_NOTES).map(function (code) { return base + KEY_NOTES[code]; }), currentInstrument);
+      var base = this.keyboardBase, wanted = [];
+      if (this.keyboardOn) { wanted = Object.keys(KEY_NOTES).map(function (code) { return base + KEY_NOTES[code]; }); }
+      if (this.midiKeyboards().length) { for (var pitch = 36; pitch <= 84; pitch++) { wanted.push(pitch); } }
+      preloadSamplesForNotes(wanted, currentInstrument);
     },
 
     paintLetters: function () {
@@ -2263,9 +2275,119 @@
       }, this);
     },
 
+    /* ------------------------------------------------ A MIDI keyboard */
+    /* Plugged into this computer and allowed by the browser, it plays as the piano at the left does.  Chosen once, it is
+       listened to each time the roll opens, and one plugged in or switched on later is taken up by itself. */
+    midiKeyboards: function () {
+      var found = [], keys;
+      if (this.midi) {
+        this.midi.access.inputs.forEach(function (port) {
+          // Linux always lists a loop of its own, which has no keys.
+          if (port.state === 'connected' && !/^midi through/i.test(port.name || '')) { found.push(port); }
+        });
+      }
+      // Nor are notes played on the second port many devices have for their knobs and buttons, which their own software uses.
+      keys = found.filter(function (port) { return !/\bcontrol$|\bDAW\b/i.test(port.name || ''); });
+      return keys.length ? keys : found;
+    },
+
+    /* On, or off when one is connected.  With none found yet, pressing looks again. */
+    toggleMidi: function () {
+      if (!this.midiKeyboards().length) { this.connectMidi(); return; }
+      this.dropMidi();
+      try { localStorage.removeItem('yeufonic.roll.midi'); } catch (err) { /* private mode */ }
+      this.paintHands();
+    },
+
+    /* `quiet` when it is not a press of the button that asks. */
+    connectMidi: function (quiet) {
+      var self = this;
+      if (this.midiAsked) { return; }              // the browser's own question is still open
+      this.midiAsked = true;
+      navigator.requestMIDIAccess().then(function (access) {
+        self.midiAsked = false;
+        self.dropMidi();
+        self.midi = { access: access, pedal: false, ringing: {}, names: '' };
+        try { localStorage.setItem('yeufonic.roll.midi', '1'); } catch (err) { /* private mode */ }
+        access.onstatechange = function () { self.listenToMidi(); };
+        self.listenToMidi(quiet);
+        if (!quiet && !self.midiKeyboards().length) {
+          window.toast(t('No MIDI keyboard found. Plug it in, switch it on, and close any other music program using it'), 'bad');
+        }
+      }, function () {
+        self.midiAsked = false;
+        if (!quiet) { window.toast(t('The browser did not allow a MIDI keyboard. Allow it in the site settings, beside the address, and press the button again'), 'bad'); }
+      });
+    },
+
+    /* The one used last time, where the browser has already said yes: opening the roll never makes it ask. */
+    recallMidi: function () {
+      var self = this, chosen = null;
+      try { chosen = localStorage.getItem('yeufonic.roll.midi'); } catch (err) { /* private mode */ }
+      if (this.midi || !chosen || !navigator.requestMIDIAccess || !navigator.permissions) { return; }
+      navigator.permissions.query({ name: 'midi' }).then(function (answer) {
+        if (answer.state === 'granted') { self.connectMidi(true); }
+      }).catch(function () { /* the button is there */ });
+    },
+
+    /* Every keyboard there is, now and each time one comes or goes. */
+    listenToMidi: function (quiet) {
+      var self = this, found = this.midiKeyboards(), names = found.map(function (port) { return port.name || t('MIDI keyboard'); }).join(', ');
+      this.midi.access.inputs.forEach(function (port) {
+        if (found.indexOf(port) === -1) {
+          if (port.onmidimessage) { port.onmidimessage = null; port.close(); }
+        } else if (!port.onmidimessage) { port.onmidimessage = function (e) { self.hearMidi(e); }; }
+      });
+      if (names !== this.midi.names) {
+        this.midi.names = names;
+        this.midi.pedal = false;
+        this.midi.ringing = {};
+        this.releaseAll();                         // one unplugged never says that its keys were let go
+        this.loadKeyboard();
+        if (names && !quiet) { window.toast(t('Listening to {name}. Play a key', { name: names })); }
+      }
+      this.paintHands();
+    },
+
+    dropMidi: function () {
+      if (!this.midi) { return; }
+      this.midi.access.onstatechange = null;
+      this.midi.access.inputs.forEach(function (port) { port.onmidimessage = null; port.close(); });       // for other programs to use
+      this.midi = null;
+      this.releaseAll();
+    },
+
+    /* One message from a keyboard: a key down, a key up (or down with no force, as many say it), or the sustain pedal, which
+       holds the notes let go while it is down. */
+    hearMidi: function (e) {
+      var midi = this.midi, kind = e.data[0] & 0xf0, key = e.data[1], force = e.data[2];
+      if (!midi) { return; }
+      // When the key moved, not when the page got round to it.
+      var ago = Math.max(0, Math.min(0.5, (performance.now() - e.timeStamp) / 1000)) || 0;
+      if (kind === 0x90 && force) {
+        if (midi.ringing[key]) { this.noteOff(key, ago); delete midi.ringing[key]; }
+        if (this.inFront() && !document.hidden) { this.noteOn(key, ago); }
+      } else if (kind === 0x90 || kind === 0x80) {
+        if (midi.pedal) { midi.ringing[key] = true; } else { this.noteOff(key, ago); }
+      } else if (kind === 0xb0 && key === 64) {
+        midi.pedal = force >= 64;
+        if (!midi.pedal) {
+          Object.keys(midi.ringing).forEach(function (pitch) { this.noteOff(Number(pitch), ago); }, this);
+          midi.ringing = {};
+        }
+      }
+    },
+
     paintHands: function () {
       if (typeof document === 'undefined') { return; }
       var record = document.getElementById('roll-record'), keys = document.getElementById('roll-keyboard');
+      var midi = document.getElementById('roll-midi');
+      if (midi) {
+        var there = Boolean(this.midiKeyboards().length);
+        midi.classList.toggle('active', there);
+        midi.title = there ? t('Listening to {name}. If no notes come, close any other music program using it. Press to stop listening', { name: this.midi.names })
+          : this.midi ? t('Waiting for a MIDI keyboard to be plugged in') : t('Play notes on a MIDI keyboard plugged into this computer');
+      }
       if (keys) {
         keys.classList.toggle('active', this.keyboardOn);
         keys.title = this.keyboardOn
@@ -2292,7 +2414,7 @@
     toggleRecord: function () {
       if (this.recording) { this.stop(); return; }
       if (!this.model || this.layer === 'Chords') { return; }
-      if (!this.keyboardOn) { this.toggleKeyboard(true); }
+      if (!this.keyboardOn && !this.midiKeyboards().length) { this.toggleKeyboard(true); }
       this.hidden[this.currentVoice] = false;
       this.play({ voice: this.currentVoice, from: this.playheadTick, notes: [], begunAt: {}, waiting: true });
       this.paintLayers();
@@ -4207,9 +4329,9 @@
       // the ear, since a player plays to what is heard.
       var late = ctx ? (ctx.baseLatency || 0) + (ctx.outputLatency || 0) : 0;
       if (recording) {
-        this._tickNow = function () {
-          if (alongAudio && !alongAudio.paused) { return audioToTick(alongAudio.currentTime); }
-          var played = ctx ? ctx.currentTime - late - baseAudioTime : (performance.now() - startTime) / 1000;
+        this._tickNow = function (ago) {
+          if (alongAudio && !alongAudio.paused) { return audioToTick(alongAudio.currentTime - (ago || 0)); }
+          var played = (ctx ? ctx.currentTime - late - baseAudioTime : (performance.now() - startTime) / 1000) - (ago || 0);
           return startTick + (alongAudio ? Math.min(0, played) : played) / secondsPerTick;
         };
       }

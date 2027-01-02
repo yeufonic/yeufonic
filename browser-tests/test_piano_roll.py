@@ -734,6 +734,116 @@ def test_what_is_played_while_recording_is_sung(page, app_server, recording):
     assert sorted(n[3] for n in notes if n[1] == "Vocal")[-3:] == [n[3] for n in played] and chords == AS_WRITTEN
 
 
+def midi_keyboards(page):
+    """A browser with MIDI that has already said yes, and keyboards to plug in: midi.plug(name), midi.pull(name) and
+    midi.send(name, bytes), as the Web MIDI API has them."""
+    page.add_init_script("""
+      window.midi = { ports: new Map(), all: [], asked: 0, allow: true,
+        tell() { this.all.forEach(a => a.onstatechange && a.onstatechange({})); },
+        plug(name) { this.ports.set(name, { name, state: 'connected', onmidimessage: null, close() { this.closed = true; } }); this.tell(); },
+        pull(name) { this.ports.get(name).state = 'disconnected'; this.ports.delete(name); this.tell(); },
+        send(name, ...data) { const port = this.ports.get(name); if (port.onmidimessage) { port.onmidimessage({ data, timeStamp: performance.now() }); } } };
+      midi.plug('Midi Through Port-0');
+      navigator.requestMIDIAccess = async () => {
+        midi.asked++;
+        if (!midi.allow) { throw new DOMException('no', 'NotAllowedError'); }
+        const access = { inputs: midi.ports, onstatechange: null };
+        midi.all.push(access);
+        return access; };
+      const query = navigator.permissions.query.bind(navigator.permissions);
+      navigator.permissions.query = what => what.name === 'midi' ? Promise.resolve({ state: midi.allow ? 'granted' : 'prompt' }) : query(what);""")
+
+
+def test_a_midi_keyboard_plays_in_the_roll(page, app_server, recording):
+    midi_keyboards(page)
+    listen(page)
+    rolled(page, app_server, recording)
+    score, button = page.evaluate(NOTES), page.locator("#roll-midi")
+    down = lambda: page.evaluate("() => [...document.querySelectorAll('.roll-key.pressed')].map(k => Number(k.dataset.pitch)).sort((a, b) => a - b)")
+    send = lambda *data: page.evaluate("data => midi.send('Harbour 49', ...data)", list(data))
+    lit = lambda: "active" in button.get_attribute("class")
+    assert page.evaluate("() => midi.asked") == 0                 # the browser is never made to ask by opening the roll
+    row = [page.locator(name).bounding_box()["y"] for name in (".roll-sound", ".roll-transport")]
+    assert abs(row[0] - row[1]) < 2                               # the button costs the grid no room
+
+    page.evaluate("() => { midi.allow = false; }")
+    button.click()
+    page.get_by_text("The browser did not allow a MIDI keyboard.").first.wait_for()
+    page.evaluate("() => { midi.allow = true; }")
+    button.click()
+    page.get_by_text("No MIDI keyboard found.").first.wait_for()  # Linux's own loop is not one
+    assert not lit()
+    page.evaluate("() => midi.plug('Harbour 49 Control')")
+    page.evaluate("() => midi.plug('Harbour 49')")                # plugged in later: taken up by itself
+    page.get_by_text("Listening to Harbour 49. Play a key").first.wait_for()
+    assert lit() and "Harbour 49." in button.get_attribute("title")
+    page.evaluate("() => midi.send('Harbour 49 Control', 0x90, 60, 80)")                   # its buttons are not notes
+    assert down() == []
+
+    page.evaluate("() => { window.sounded = { tones: 0, samples: 0 }; }")
+    for key in (60, 64, 67):
+        send(0x90, key, 80)
+    send(0xFE)                                                    # what many keyboards say all the time
+    assert down() == [60, 64, 67] and page.evaluate("() => sounded.tones + sounded.samples") == 3
+    send(0x80, 60, 0)
+    send(0x90, 64, 0)                                             # a key let go, as many keyboards say it
+    send(0x85, 67, 64)                                            # on any channel
+    assert down() == []
+    send(0xB0, 64, 127)                                           # the pedal holds what is let go
+    send(0x90, 60, 80)
+    send(0x80, 60, 0)
+    assert down() == [60]
+    send(0x90, 60, 80)                                            # and a key struck again under it sounds again
+    assert down() == [60] and page.evaluate("() => sounded.tones + sounded.samples") == 5
+    send(0x80, 60, 0)
+    send(0xB0, 64, 0)
+    assert down() == []
+    page.keyboard.press("v")                                      # the computer keyboard keeps its shortcuts
+    assert "draws" in page.locator(".roll-layer-ins").get_attribute("class")
+    page.keyboard.press("v")
+    send(0x90, 72, 80)
+    page.evaluate("() => { midi.pull('Harbour 49'); midi.pull('Harbour 49 Control'); }")   # pulled out with a key down
+    assert down() == [] and not lit()
+    page.evaluate("() => midi.plug('Harbour 49')")
+    assert lit() and page.evaluate(NOTES) == score                # played, not written
+
+    page.click("#score-close")
+    send(0x90, 60, 80)
+    assert page.evaluate("() => Object.keys(PianoRoll.sounding)") == []                    # nothing is heard with the roll closed
+    page.click("#song-roll")
+    settled(page)
+    assert lit() and page.evaluate("() => midi.asked") == 2
+    button.click()                                                # let go of, for another program
+    assert not lit() and page.evaluate("() => midi.ports.get('Harbour 49').closed && !midi.ports.get('Harbour 49').onmidimessage")
+
+
+def test_a_midi_keyboard_is_remembered_and_what_it_records_is_sung(page, app_server, recording):
+    midi_keyboards(page)
+    page.add_init_script("midi.plug('Harbour 49'); localStorage.setItem('yeufonic.roll.midi', '1');")
+    page.reload()
+    page.wait_for_function("() => window.State && State.takesAt > 0")
+    rolled(page, app_server, recording)
+    page.wait_for_function("() => document.getElementById('roll-midi').classList.contains('active')")          # with nothing pressed
+    before = page.evaluate(NOTES)
+    reach = lambda tick: page.wait_for_function("tick => PianoRoll._tickNow && PianoRoll._tickNow() >= tick", arg=tick, polling=10)
+    send = lambda *data: page.evaluate("data => midi.send('Harbour 49', ...data)", list(data))
+    page.evaluate("() => PianoRoll.seekTick(64)")
+    page.click("#roll-record")
+    assert "active" not in page.locator("#roll-keyboard").get_attribute("class")           # no letters needed
+    for key, tick in ((60, 64), (64, 72), (67, 80)):
+        reach(tick)
+        send(0x90, key, 80)
+        reach(tick + 5)
+        send(0x80, key, 0)
+    page.keyboard.press("Space")
+    after = page.evaluate("() => PianoRoll.model.notes.map(n => [n.id, n.voice, n.pitch, n.startTick, n.durationTicks])")
+    played = sorted(after[len(before):], key=lambda n: n[3])
+    assert [n[:4] for n in after[:len(before)]] == before and [n[1:3] for n in played] == [["Vocal", 60], ["Vocal", 64], ["Vocal", 67]]
+    assert all(abs(n[3] - at) <= 2 and 3 <= n[4] <= 8 for n, at in zip(played, (64, 72, 80))), played
+    notes, chords = sung(page, app_server)
+    assert sorted(n[3] for n in notes if n[1] == "Vocal")[-3:] == [n[3] for n in played] and chords == AS_WRITTEN
+
+
 def test_record_called_off_changes_nothing_and_closing_keeps_what_was_played(page, app_server, recording):
     rolled(page, app_server, recording)
     before = page.evaluate(NOTES)

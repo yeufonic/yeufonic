@@ -1882,6 +1882,7 @@ label .lora-value:disabled { opacity: 0.6; }
 }
 #roll-metronome.active,
 #roll-keyboard.active,
+#roll-midi.active,
 #roll-continue.active,
 #roll-chords.active,
 #roll-split.active,
