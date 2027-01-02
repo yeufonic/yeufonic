@@ -79,6 +79,17 @@ def test_written_notes_are_placed_where_the_tune_around_them_is_sung():
         assert note["end"] - note["start"] >= 0.3
 
 
+def test_a_short_written_note_is_not_lost_where_the_tune_moves():
+    """Sixteenths over quarter notes: both ends of one can be nearest the same step of the tune."""
+    abc = ("X:1\nM:4/4\nL:1/16\nQ:1/4=120\nK:C\n%verse\nV:Vocal\nC4 E4 G4 E4|C4 D4 F4 A4|\n"
+           "V:Harmony\nEFGA GABc BcBA GFGA|EFGA FGAB ABcd cBcd|\n")
+    midi = np.repeat(np.array(TUNE, float), 50)                  # sung on the score's own clock, half a second a note
+    for late in (0, 4, 8):                                       # and a little after it, as a render sings
+        placed, _ = wh.place(abc, np.concatenate([np.full(late, np.nan), midi]), 0.0)
+        assert [n["pitch"] for n in placed] == [n["pitch"] for n in wh.read(abc).written()]
+        assert all(abs(n["start"] - late / 100 - k * 0.125) <= wh.SNAP and n["end"] - n["start"] >= 0.1 for k, n in enumerate(placed)), placed
+
+
 def test_the_written_line_is_sung_at_its_pitches_and_takes_the_place_of_the_sections_voices(tmp_path):
     voice = heard()
     vh.write_audio(tmp_path / "vocal.flac", np.stack([voice, voice], axis=1), RATE)

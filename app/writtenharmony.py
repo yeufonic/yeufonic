@@ -372,14 +372,13 @@ def place(abc: str | None, midi: np.ndarray, lead: float) -> tuple[list[dict], i
         shift = shift_at(score, sections, phrases, note["start"], start)
         start, end = max(0.0, start + shift), max(0.0, end + shift)
         if len(changes):
-            for which in ("start", "end"):
-                value = start if which == "start" else end
-                near = changes[np.argmin(np.abs(changes - value))]
-                if abs(near - value) <= SNAP:
-                    if which == "start":
-                        start = near
-                    else:
-                        end = near
+            first, last = (changes[np.argmin(np.abs(changes - at))] for at in (start, end))
+            moved = (first if abs(first - start) <= SNAP else start, last if abs(last - end) <= SNAP else end)
+            if moved[0] == moved[1]:
+                # A short note, both of its ends near the same change: it moves whole, by the nearer of them.
+                by = min(first - start, last - end, key=abs)
+                moved = (start + by, end + by)
+            start, end = moved
         if end - start < HOP * 3:
             continue
         placed.append({"voice": line, "start": start, "end": end,
