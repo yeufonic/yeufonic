@@ -52,6 +52,8 @@
 - **연주곡:** 구조를 섹션별로 쌓거나, 녹음의 악보를 연주합니다.
 - **멜로디 녹음:** 노래하거나, 허밍하거나, 악기로 연주해서 몇 마디를 한 곡 전체로 확장합니다.
 - **커버와 연주곡을 위한 MIDI 가져오기:** 피아노 롤과 sf2로 MIDI 편집.
+- **피아노 롤:** 멜로디를 그리거나, 연주하거나, 녹음하고, 멜로디와 악기와 코드를 레이어로 편집하며, 노래의 나머지는 YuE2가 쓰게 하세요.
+- **녹음에서 얻는 스타일:** **스타일 추출**이 노래의 장르, 악기, 분위기, 템포를 듣고 스타일을 써 줍니다.
 - **스타일 LoRA:** 공개된 것을 쓰거나, ComfyUI 엔진이라면 노래 폴더로 직접 학습합니다.
 - **녹음한 목소리:** 내 노래나 코퍼스 가수의 목소리를 학습해 어떤 테이크든 그 목소리로 부르게 합니다(Docker와 Windows). [녹음한 목소리](#recorded-voices)를 보세요.
 - **Jam:** 음악을 멈추지 않고 테이크를 새롭게 돌려 보세요. 사운드, 분위기, 템포, 가수를 바꾸고, 노래의 멜로디와 코드를 유지하는 짧은 패스를 굴려 보고, 마음에 드는 것을 남깁니다. [Jam](#jam)을 보세요.
@@ -1196,6 +1198,7 @@ services:
   viperx의 BS-Roformer 보컬 모델과 aufr33/viperx의 Mel-Band RoFormer Karaoke 모델. MIT.
 - 다국어 파형 가사 정렬용으로 Meta AI의 [MMS-FA](https://github.com/facebookresearch/fairseq/tree/main/examples/mms)(CC BY-NC 4.0)와
   Ulf Hermjakob / USC ISI의 [uroman](https://github.com/isi-nlp/uroman)(Apache 2.0) 조합.
+- [Discogs-EffNet](https://essentia.upf.edu/models.html)과 그 분류기(Universitat Pompeu Fabra의 Music Technology Group): 녹음의 스타일을 듣는 데 사용. CC BY-NC-SA 4.0.
 - 오선 악보용 Paul Rosen과 Gregory Dyke의 [abcjs](https://github.com/paulrosen/abcjs).
   MIT, 오프라인에서도 작동하도록 `app/static/`에 포함.
 

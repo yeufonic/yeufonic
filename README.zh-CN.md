@@ -52,6 +52,8 @@
 - **纯音乐：**逐段搭建结构，或演奏一段录音的乐谱。
 - **录一段旋律：**唱、哼，或用乐器弹奏，把几个小节扩展成一整首歌。
 - **翻唱和纯音乐的 MIDI 导入：**用钢琴卷帘和 SF2 编辑 MIDI。
+- **钢琴卷帘：** 画出、弹奏或录制一段旋律，按图层编辑旋律、乐器与和弦，其余部分交给 YuE2 来写。
+- **从录音得到风格：** **提取风格**会听出一首歌的流派、乐器、情绪和速度，并替你写好风格。
 - **风格 LoRA：**使用已发布的 LoRA，或在 ComfyUI 引擎下用一个歌曲文件夹训练你自己的。
 - **录制的音色：**用你自己的歌声或某个语料库的歌手训练一个音色，让任何版本都用它来唱（Docker 和 Windows）；见[录制的音色](#recorded-voices)。
 - **Jam：**不停下音乐，让你的版本换个玩法：改变声音、氛围、速度或歌手，生成保留歌曲旋律与和弦的短片段，留下你喜欢的那一段；见 [Jam](#jam)。
@@ -1195,6 +1197,7 @@ services:
   和 aufr33/viperx 的 Mel-Band RoFormer Karaoke 模型，用于人声分离和卡拉 OK 分轨。MIT。
 - Meta AI 的 [MMS-FA](https://github.com/facebookresearch/fairseq/tree/main/examples/mms)（CC BY-NC 4.0），搭配
   Ulf Hermjakob / USC ISI 的 [uroman](https://github.com/isi-nlp/uroman)（Apache 2.0），用于多语言波形歌词对齐。
+- [Discogs-EffNet](https://essentia.upf.edu/models.html) 及其分类器，来自 Universitat Pompeu Fabra 的 Music Technology Group，用于听出录音的风格。CC BY-NC-SA 4.0。
 - Paul Rosen 和 Gregory Dyke 的 [abcjs](https://github.com/paulrosen/abcjs)，用于五线谱。
   MIT，内置在 `app/static/` 中，因此可以离线使用。
 

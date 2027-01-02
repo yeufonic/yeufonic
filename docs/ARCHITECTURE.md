@@ -330,6 +330,9 @@ flowchart LR
   accepts audio, the vocal is sent to the LLM as MP3 and Whisper supplies the timings; a reply
   that is not the whole song falls back to Whisper.
 - **Style tags** for a corpus song come from the external LLM.
+- **Extract style** (`app/heardstyle.py`) listens to a recording with a small music tagger on the CPU and writes
+  genres, instruments, mood, singer and tempo in the Style box. Neither Gemma nor the external LLM is asked. Its models
+  (25 MB) are fetched on first use into `data/models/music_tags`.
 
 The external LLM is any **OpenAI-compatible** chat-completions endpoint. A lyric request:
 

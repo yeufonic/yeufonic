@@ -52,6 +52,8 @@ una raccolta di brani. In entrambi i casi modifica la partitura, poi estrai gli 
 - **Strumentali:** costruisci la struttura sezione per sezione, o suona la partitura di una registrazione.
 - **Registra una melodia:** cantala, canticchiala o suonala su uno strumento, e sviluppa poche battute in una canzone intera.
 - **Importazione MIDI per cover e strumentali:** modifica MIDI con piano roll e sf2.
+- **Piano roll:** disegna, suona o registra una melodia, modifica melodia, strumento e accordi come livelli, e lascia che YuE2 scriva il resto della canzone.
+- **Uno stile da una registrazione:** **Estrai lo stile** sente il genere, gli strumenti, l'atmosfera e il tempo di un brano e scrive lo stile per te.
 - **LoRA di stile:** usa quelle pubblicate o, con il motore ComfyUI, addestra le tue da una cartella di canzoni.
 - **Voci registrate:** addestra una voce dal tuo canto o dal cantante di un corpus, e fai cantare qualsiasi take con quella voce (Docker e Windows); vedi [Voci registrate](#recorded-voices).
 - **Jam:** dai ai tuoi take un’altra piega senza fermare la musica: cambia suono, atmosfera, tempo o cantante, genera passate brevi che mantengono melodia e accordi della canzone, e tieni quella che ti piace; vedi [Jam](#jam).
@@ -1215,6 +1217,8 @@ una versione.
 - [MMS-FA](https://github.com/facebookresearch/fairseq/tree/main/examples/mms) di Meta AI (CC BY-NC 4.0) abbinato a
   [uroman](https://github.com/isi-nlp/uroman) di Ulf Hermjakob / USC ISI (Apache 2.0) per l’allineamento multilingue
   dei testi sulla forma d’onda.
+- [Discogs-EffNet](https://essentia.upf.edu/models.html) e i suoi classificatori, del Music Technology Group dell'Universitat Pompeu Fabra, per sentire lo stile
+  di una registrazione. CC BY-NC-SA 4.0.
 - [abcjs](https://github.com/paulrosen/abcjs) di Paul Rosen e Gregory Dyke, per la notazione su pentagramma.
   MIT, incluso in `app/static/` così funziona offline.
 

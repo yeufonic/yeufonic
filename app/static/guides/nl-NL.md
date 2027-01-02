@@ -182,6 +182,8 @@ werken slechter, en sectiemarkeringen zoals `[Verse]` horen in de tekst, niet hi
 De chips **Zang** eronder schrijven voor je in de stijl: vrouwelijk, mannelijk of duet, en een karakter
 zoals ademend of rauw. Ze zijn een typsnelkoppeling, en je kunt het resultaat met de hand aanpassen.
 
+**Klanken**, onder het vak, biedt instrumenten, speelwijzen, genres, productie en ritme. Klik op iets om het aan de stijl toe te voegen, of nog eens om het eruit te halen, en geef met de vier balkjes aan hoe sterk je het wilt, van Subtiel tot Leidend. De instrumenten staan in groepen zoals Synths, Strijkers en Koper: klik op een groep om die te openen. Wat je in het vak typt, verschijnt daar ook. Hoe je de stijl van een opname krijgt, staat bij [De stijl eruit halen](#extracting-the-style).
+
 ### De tekst opzetten {#drafting-the-lyrics}
 
 **De structuur.** Boven het tekstvak heeft een nummer, zolang het geen woorden bevat, een **structuur** om op te bouwen, zoals een instrumentaal nummer: een lijst delen die je kunt herschikken, weghalen en aanvullen (intro, couplet, pre-chorus, refrein, brug, tussenspel, outro).
@@ -544,9 +546,9 @@ Klikken op een noot in de notenbalken zet de cursor op de ABC die hem schreef.
 
 ### De pianorol {#the-piano-roll}
 
-Klik op **Pianoroll** in het partituurvenster om de visuele MIDI-editor te openen. In plaats van ruwe ABC-letters te bewerken, zie en vorm je de melodie rechtstreeks op een interactief raster van toonhoogte en tijd.
+Klik boven in de editor op **Pianoroll** om de melodie op een raster van toonhoogte en tijd te zien en te vormen, in plaats van ABC-letters te bewerken. **Klaar** sluit hem.
 
-De editor toont beide stemmen van de partituur tegelijk — **Vocal** (de hoofdzangmelodie in hemelsblauw) en **Ins** (de instrumentale begeleiding in warm amber). Beide stemmen zijn altijd volledig actief, zichtbaar, selecteerbaar en bewerkbaar. De knoppen **Tekenen** linksboven kiezen aan welke stem nieuwe noten worden toegewezen als je klikt om ze toe te voegen.
+De partituur wordt in lagen getoond: **Zang** (de gezongen melodie, hemelsblauw), **Instr.** (het instrument, amber), **Harmonie** (groen) en **Akkoorden** (vaag, achter de melodie). Met **Laag**, linksboven, kies je waaraan je werkt. Bij **Alle** kun je alles selecteren en bewerken, en komt een nieuwe noot in de laag van de noot waarop je het laatst klikte. Bij elke andere laag kun je alleen die laag selecteren, komen nieuwe noten daarin en is de rest vervaagd. Het oog naast een laag verbergt hem en de luidspreker dempt hem. Een laag kiezen verandert geen enkele noot: **Verplaatsen naar…** zet de geselecteerde noten in een andere.
 
 De **Vocal**-baan is één gezongen lijn: een render zingt de melodie ervan, dus noten die daar gestapeld staan (een harmonie boven de melodie) worden niet gezongen, en de rol meldt dat naast toonsoort en tempo. Een gestapelde noot krijgt geen eigen woord en de woorden erna blijven op hun plaats. Wil je harmonieën, vraag er dan om in de stijl (bijvoorbeeld "vocal harmonies" of "backing vocals").
 
@@ -554,23 +556,41 @@ De **Harmony**-baan (groen) bevat harmonie die je zelf schrijft, alleen op de wo
 
 #### Noten bewerken {#editing-notes}
 
-- **Een noot toevoegen:** klik op een lege cel in het raster om een noot op die toonhoogte en dat moment te maken. De noot klinkt meteen zodat je de toon hoort.
-- **Noten selecteren:** klik op een noot om hem te selecteren. Houd <kbd>Shift</kbd> of <kbd>Ctrl</kbd>/<kbd>Cmd</kbd> ingedrukt tijdens het klikken om meerdere noten in de zang- en instrumentale partijen te selecteren. Klik en sleep een **selectiekader** over een leeg gebied om een frase of passage in alle stemmen te selecteren. Druk op <kbd>Ctrl</kbd>+<kbd>A</kbd> (<kbd>Cmd</kbd>+<kbd>A</kbd> op macOS) of klik op **Alles selecteren** om alle noten van de partituur te selecteren. Om alle noten van de afspeelcursor tot het eind van het nummer te selecteren, druk op <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>A</kbd> of <kbd>Alt</kbd>+<kbd>A</kbd> (of klik op **Vanaf cursor ▶** in de werkbalk).
-- **Noten verplaatsen:** sleep een geselecteerde noot naar voren of naar achteren in de tijd, of verticaal om de toonhoogte te transponeren. Als er meerdere noten geselecteerd zijn — zang, instrumentaal of beide — bewegen ze allemaal samen, met behoud van hun onderlinge timing, melodieën en tekst.
-- **Lengte:** sleep de rechterrand van een noot om hem langer of korter te maken. De keuzelijst **Uitlijnen** (1/16, 1/8 of 1/4 noot) beperkt verplaatsen en van grootte veranderen tot nette muzikale onderverdelingen.
-- **Noten verwijderen:** dubbelklik op een noot om hem te verwijderen, of selecteer er een of meer en druk op <kbd>Delete</kbd> of <kbd>Backspace</kbd>.
-- **Kopiëren, knippen, plakken en herhalen:** Selecteer noten, ze worden dan wit, en druk op <kbd>Ctrl</kbd>+<kbd>C</kbd> (<kbd>Cmd</kbd>+<kbd>C</kbd>) of **Kopiëren**. Met <kbd>Ctrl</kbd>+<kbd>X</kbd> knip je ze. <kbd>Ctrl</kbd>+<kbd>V</kbd> of **Plakken** zet ze neer vanaf de maat waarin de afspeelcursor staat, over wat daar stond, en <kbd>Ctrl</kbd>+<kbd>D</kbd> herhaalt ze er direct achter. Hun tekst gaat mee, akkoorden niet.
+- **Een noot toevoegen:** Klik op een lege plek in het raster. De noot klinkt meteen en is zo lang als de laatste die je langer of korter maakte, of anders één stap van **Raster**.
+- **Noten selecteren:** Klik op een noot, of houd <kbd>Shift</kbd> of <kbd>Ctrl</kbd>/<kbd>Cmd</kbd> ingedrukt en klik er meer aan. Sleep een kader over lege ruimte om een passage te selecteren. <kbd>Ctrl</kbd>+<kbd>A</kbd> (<kbd>Cmd</kbd>+<kbd>A</kbd> op macOS) of **Alles selecteren** selecteert alles in de laag waaraan je werkt, of de hele partituur bij **Alle**. <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>A</kbd>, <kbd>Alt</kbd>+<kbd>A</kbd> of **Vanaf cursor ▶** selecteert vanaf de afspeelkop tot het eind.
+- **Noten verplaatsen:** Sleep een geselecteerde noot opzij om te veranderen wanneer hij klinkt, of omhoog en omlaag voor de toonhoogte. Alles wat geselecteerd is gaat mee, ook de woorden. <kbd>Shift</kbd>+<kbd>↑</kbd>/<kbd>↓</kbd> verplaatst de geselecteerde noten een halve toon, <kbd>Ctrl</kbd>+<kbd>↑</kbd>/<kbd>↓</kbd> (<kbd>Cmd</kbd> op macOS) een octaaf.
+- **Lengte wijzigen:** Sleep de rechterrand van een noot. Zijn er meer geselecteerd, dan worden ze allemaal evenveel langer of korter. **Raster** (1/32, 1/16, 1/8 of 1/4 noot) is de stap waarmee noten verschuiven en rekken.
+- **Noten verwijderen:** Klik met rechts op een noot, of dubbelklik erop. Selecteer er meer en druk op <kbd>Delete</kbd> of <kbd>Backspace</kbd> om ze samen te verwijderen. Verwijder je bij **Alle** het eind van een nummer, dan gaan de akkoorden en sectienamen boven de leeg geworden maten ook weg.
+- **Kopiëren, knippen, plakken en herhalen:** Selecteer noten, ze worden dan wit, en druk op <kbd>Ctrl</kbd>+<kbd>C</kbd> (<kbd>Cmd</kbd>+<kbd>C</kbd>) of **Kopiëren**. <kbd>Ctrl</kbd>+<kbd>X</kbd> knipt ze. <kbd>Ctrl</kbd>+<kbd>V</kbd> of **Plakken** zet ze neer vanaf de maat waarin de afspeelkop staat, over wat daar stond, en <kbd>Ctrl</kbd>+<kbd>D</kbd> herhaalt ze er direct achter. Hun woorden gaan mee, en bij **Alle** ook hun akkoorden. Een hele sectie houdt haar naam waar je haar plakt. Plak je haar aan het eind van het nummer, dan komen haar woorden ook aan het eind van de songtekst.
 - **Ongedaan maken en opnieuw:** elke bewerking, verplaatsing, lengteverandering, toevoeging en verwijdering van een noot komt in de geschiedenis. Druk op <kbd>Ctrl</kbd>+<kbd>Z</kbd> (<kbd>Cmd</kbd>+<kbd>Z</kbd>) om ongedaan te maken, en <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Z</kbd> of <kbd>Ctrl</kbd>+<kbd>Y</kbd> om opnieuw te doen.
 - **Toetsen beluisteren:** klik op een toets van het pianoklavier links om de toonhoogte te horen.
 - **Maximaliseren:** klik op **Maximaliseren** in de bovenbalk om de pianorol over de volle breedte van het browservenster uit te rekken.
 
 #### Tijdlijn, secties en akkoorden {#timeline-sections-and-chords}
 
-Langs de bovenste liniaal toont de tijdlijn de maatnummers en de sectiegrenzen:
-- **Secties hernoemen:** klik op een sectiemarkering (`intro`, `verse`, `chorus` enz.) om de naam te bewerken of hem opnieuw toe te wijzen.
-- **Akkoorden bewerken:** net onder de maatliniaal toont het akkoordspoor de harmonische progressie van het nummer. Klik op een bestaand akkoord om het te hernoemen (bijvoorbeeld `C` in `Am7` of `G/B` veranderen), of op een lege maat om een nieuw akkoord te plaatsen.
+Bovenaan staan de maatnummers met de secties, en daaronder de akkoorden. Klik of sleep in een van beide rijen om de afspeelkop te verplaatsen.
+- **Een sectie een naam geven:** Klik met rechts of dubbel in de rij met maatnummers, typ de naam (`intro`, `verse`, `chorus` enzovoort) en druk op <kbd>Enter</kbd>.
+- **Een akkoord toevoegen of wijzigen:** Klik met rechts of dubbel in de rij met akkoorden en typ de naam, bijvoorbeeld `Am7` of `G/B`. <kbd>Enter</kbd> bewaart het, <kbd>Tab</kbd> gaat naar het volgende akkoord en <kbd>Escape</kbd> laat het zoals het was.
+- **Een akkoord verplaatsen:** Kies **Akkoorden** als laag. Elk akkoord wordt dan als geheel geselecteerd, gesleept, gekopieerd en verwijderd.
 - **Lege maten harmoniseren (Gaten vullen):** klik op **Gaten vullen** in de werkbalk om lege maten in de instrumentale begeleiding te vullen met noten gemaakt uit de akkoordprogressie.
 - **Lege maten weghalen (Gaten dichten):** klik op **Gaten dichten** om lege, stille maten in beide stemmen weg te halen, waarbij de noten en akkoorden erna naar links schuiven om ongewenste gaten in het arrangement te dichten.
+
+#### Een melodie inspelen {#playing-a-tune-in}
+
+- **Een piano op het computertoetsenbord:** Druk op **Toetsenbord**. De middelste rij letters speelt de witte toetsen, de rij erboven de zwarte, en <kbd>Z</kbd> en <kbd>X</kbd> gaan een octaaf omlaag en omhoog. De letters staan op de piano links. Druk nog eens op **Toetsenbord** om de sneltoetsen terug te krijgen.
+- **Opnemen:** Druk op de opnameknop naast **Afspelen**. Na een maat klikken wordt vanaf de afspeelkop geschreven wat je speelt, op de dichtstbijzijnde stap van **Raster**. De knop noemt de laag waar het in komt: **● Zang opnemen** voor de gezongen melodie, **● Instr. opnemen** voor een instrument. Het vervangt wat die laag daar had, en één keer ongedaan maken haalt het weer weg.
+
+#### Met je eigen melodie beginnen {#starting-from-your-own-tune}
+
+Open de pianorol in een nieuw nummer of instrumentaal stuk dat nog geen partituur heeft, en teken of speel een melodie. Druk op **Klaar** en dan op **Deze partituur renderen**: de take houdt je melodie, en een nummer zingt je woorden erop. Laat in een nummer een of twee maten vrij vóór de zang, want YuE2 neuriet de eerste woorden vaak of slaat ze over als de zang op de eerste tel begint.
+
+#### YuE2 de rest laten schrijven {#letting-yue2-write-the-rest}
+
+**Verder schrijven** houdt alles vóór de maat waarin de afspeelkop staat, noot voor noot, en laat YuE2 de rest van de partituur schrijven, tot het eind van je songtekst of van de structuur van een instrumentaal stuk. Klik bovenaan om de maat te kiezen. Druk nog eens voor een andere versie, of maak het ongedaan. Je hoort het resultaat zodra je de partituur rendert.
+
+- **Een melodie afmaken die je begon:** schrijf eerst de hele songtekst, met de sectielabels, zodat YuE2 weet wat er nog komt.
+- **Een af nummer langer maken:** zet de nieuwe secties in de songtekst, verwijder het instrumentale slot als dat er is, en druk op **Verder schrijven**.
+- **Luister naar het nieuwe deel:** de woorden komen er niet altijd duidelijk uit. Probeer dan een andere versie.
 
 #### Tekst en karaoke {#lyrics-and-karaoke-tracking}
 
@@ -581,9 +601,10 @@ Onderaan de pianorol zet een eigen tekstspoor elke lettergreep op de zangmelodie
 - **Op take afstemmen:** Zet elk woord op de noot waarop de gerenderde take het werkelijk zingt, met de beats van de take en ankers per gedeelte over lange tussenspelen. De eerste keer wordt de zang gescheiden en beluisterd, wat een paar minuten kan duren; daarna gaat het snel. Improvisaties of overgeslagen stukken blijven leeg in plaats van gevuld te worden met losse willekeurige woorden. Vereist een take met audio in een taal die Whisper verstaat.
 - **Op melodie afstemmen:** Frasebewuste melodische uitlijning zonder audiotiming, waarbij rusten worden gerespecteerd en meerlettergrepige woorden netjes over zangnoten worden verdeeld.
 - **Achtergrondzang en echo's tussen haakjes:** Zinnen tussen haakjes die op getranscribeerde zangnoten worden gezongen verschijnen tussen haakjes op de piano roll zodat je ze kunt bekijken en bewerken; gesproken regels boven rusten worden weggelaten.
-- **Lettergrepen bewerken:** klik op een tekstlabel (of selecteer een zangnoot en druk op <kbd>L</kbd>) om de tekst te bewerken. Als je lettergrepen typt gescheiden door spaties of streepjes (bijvoorbeeld `Hel- lo world`), worden ze automatisch over opeenvolgende zangnoten verdeeld.
+- **Lettergrepen bewerken:** Klik op een woord in de strook (of selecteer een gezongen noot en druk op <kbd>L</kbd>) en typ. <kbd>Tab</kbd> gaat naar de volgende noot. Meer woorden, of lettergrepen met streepjes (`Hel- lo world`), vullen ook de noten erna.
 - **Markering bij aanwijzen:** de muis over een tekstlabel bewegen markeert de bijbehorende noot in het raster, en over een zangnoot bewegen markeert het label eronder.
 - **Karaokebal:** tijdens het afspelen stuitert een geanimeerde bal over elke noot terwijl die gezongen wordt, en lichten de actieve lettergreep en de rasternoot in realtime op.
+- **Woorden zoals ze gezongen worden:** Terwijl je **Met de take** afspeelt, toont de strook elk woord wanneer het in de take te horen is, met het woord dat gezongen wordt verlicht. De eerste keer wordt de take daarvoor beluisterd, zoals bij **Op take afstemmen**. Stop, en de woorden van de noten zelf staan er weer.
 
 #### Afspelen en harmonische begeleiding {#playback-and-harmony-accompaniment}
 
@@ -594,6 +615,7 @@ Druk op <kbd>Space</kbd> of klik op **▶ Afspelen** om vanaf de cursor af te sp
 - **Per maat navigeren:** druk op <kbd>Pijl links</kbd> en <kbd>Pijl rechts</kbd> om maat voor maat terug en vooruit te gaan, of <kbd>Home</kbd> om meteen naar het begin te gaan.
 - **Afspelen met:** de keuzelijst naast **Chords** speelt vanaf de cursor audio mee met de pianorol. **Met de take** speelt de take zelf; **Met de opname** speelt de opname waar een cover of instrumental van gemaakt is, en volgt de eigen tellen van die opname zodat een gespeeld tempo in de maat blijft. Handig bij een nummer dat je niet kent.
 - **L/R splitsen:** Naast de keuzelijst **Afspelen met**, schakelt gesplitste stereoweergave in bij **Met de take** of **Met de opname**. MIDI-noten, kliktrack en akkoorden van de piano roll gaan naar links en de audio van de take of opname naar rechts, zodat je op het gehoor direct kunt controleren of noten en tekst gelijk lopen. Kan live tijdens het afspelen worden omgeschakeld.
+- **Roll-klank:** het menu bovenaan kiest het instrument waarmee de pianorol speelt. De eerste keer worden de klanken opgehaald (minder dan 10 MB) en bewaard.
 
 #### Sneltoetsen {#keyboard-shortcuts}
 
@@ -606,12 +628,15 @@ Druk op <kbd>Space</kbd> of klik op **▶ Afspelen** om vanaf de cursor af te sp
 | <kbd>C</kbd> of <kbd>M</kbd> | Hoorbare klik (metronoom) aan / uit |
 | <kbd>H</kbd> | Akkoordbegeleiding aan / uit |
 | <kbd>Delete</kbd> / <kbd>Backspace</kbd> | Geselecteerde noten verwijderen |
+| Rechtsklik | De noot onder de muisaanwijzer verwijderen |
+| <kbd>Shift</kbd>+<kbd>↑</kbd> / <kbd>↓</kbd> | De geselecteerde noten een halve toon omhoog of omlaag verplaatsen |
+| <kbd>Ctrl</kbd>+<kbd>↑</kbd> / <kbd>↓</kbd> | De geselecteerde noten een octaaf omhoog of omlaag verplaatsen |
 | <kbd>Ctrl</kbd>+<kbd>C</kbd> / <kbd>Ctrl</kbd>+<kbd>X</kbd> / <kbd>Ctrl</kbd>+<kbd>V</kbd> | De geselecteerde noten kopiëren, knippen of plakken |
 | <kbd>Ctrl</kbd>+<kbd>D</kbd> | De geselecteerde noten er direct achter herhalen |
 | <kbd>Ctrl</kbd>+<kbd>Z</kbd> / <kbd>Cmd</kbd>+<kbd>Z</kbd> | Laatste bewerking ongedaan maken |
 | <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Z</kbd> / <kbd>Ctrl</kbd>+<kbd>Y</kbd> | Opnieuw |
-| <kbd>Ctrl</kbd>+<kbd>A</kbd> / <kbd>Cmd</kbd>+<kbd>A</kbd> | Alle noten in beide stemmen selecteren |
-| <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>A</kbd> / <kbd>Alt</kbd>+<kbd>A</kbd> | Alle noten van de cursor tot het eind in beide stemmen selecteren |
+| <kbd>Ctrl</kbd>+<kbd>A</kbd> / <kbd>Cmd</kbd>+<kbd>A</kbd> | Alles in de laag selecteren |
+| <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>A</kbd> / <kbd>Alt</kbd>+<kbd>A</kbd> | Alles in de laag vanaf de afspeelkop selecteren |
 | <kbd>+</kbd> of <kbd>=</kbd> | Horizontaal inzoomen |
 | <kbd>-</kbd> of <kbd>_</kbd> | Horizontaal uitzoomen |
 | <kbd>0</kbd> | Naar de noten scrollen (passend maken) |
@@ -724,7 +749,7 @@ beviel.
 In de menu's van de editor toont de muis over een interpretatie bewegen wat die doet.
 
 Vink **deze seed houden** aan om dezelfde seed tussen renders te houden; uitgevinkt trekt elke render een
-nieuwe.
+nieuwe. Heb je het vinkje eenmaal gezet of weggehaald, dan blijft dat zo voor elke take die je opent of begint.
 
 Een render gebruikt wat de editor toont: de stijl, de stijl-LoRA en zijn sterktes, de lengtegrens, de modus,
 de interpretatie en de seed, ook als je de eigen partituur van een take opnieuw rendert.
@@ -1023,6 +1048,15 @@ Verwacht een goed concept in plaats van een transcriptie. Gemeten tegen de echte
 
 **Gesproken regels staan tussen haakjes.** Whisper schrijft spraak net zo makkelijk op als zang, dus een gesproken intro of gepraat in een videoclip kan in de tekst van een cover belanden. Een gehoorde regel zonder gezongen noot in de buurt in de getranscribeerde partituur wordt tussen haakjes gezet, en woorden tussen haakjes worden niet aan noten gekoppeld. Controleer ze: verwijder een gesproken regel, of haal de haakjes weg bij een regel die gezongen werd.
 
+### De stijl eruit halen {#extracting-the-style}
+
+**Stijl eruit halen**, naast **Songtekst eruit halen**, luistert naar de opname en zet haar stijl in het stijlvak: het soort muziek, wie er zingt, de instrumenten, de sfeer en het tempo. Het werkt voor een cover en voor een instrumentaal stuk uit een opname.
+
+- Het luisteren gebeurt op je eigen pc. De eerste keer wordt een klein model opgehaald (25 MB).
+- Wat niet zeker is, wordt weggelaten, en het kan zich vergissen. Lees het dus en verander wat je wilt. **Stijl schrijven** kan er een vollere beschrijving van maken.
+- Er wordt eerst gevraagd voordat een stijl die je zelf typte wordt vervangen.
+- Wil je de stijl voor een nieuw nummer gebruiken, druk dan op **Nummer** boven in de editor: hij blijft in het vak staan.
+
 ---
 
 ## Instrumentaal {#instrumentals}
@@ -1110,12 +1144,12 @@ dan ga je verder waar je was. **Nieuwe Jam** gaat terug naar de klank van de See
   een chip om hem toe te voegen of weg te halen, of typ er zelf een in het zoekveld. Sleep de vier balkjes van een
   onderdeel om te bepalen hoeveel het telt, van subtiel tot leidend. **Een stijl kiezen…** neemt de onderdelen over uit een stijl die je in de editor bewaarde of uit een ingebouwde. De keuze voor **Stijl-LoRA** is die
   van de editor, met de sterktes voor klank en partituur, en een LoRA die uit een corpus is getraind toont de
-  nummers die hij leerde: klik er een aan voor de klank van dat nummer. Geen van beide verandert het tempo: een ronde houdt dat van de Seed.
+  nummers die hij leerde: klik er een aan voor de klank van dat nummer. Geen van beide verandert het tempo: een ronde houdt dat van de Seed. De instrumenten staan in groepen zoals Synths, Strijkers en Koper: klik op een groep om die te openen.
 - **Sfeer** is het vlak van Donker tot Helder en van Kalm tot Energiek. Hoe verder de stip van het midden, hoe meer
   woorden voor sfeer, dynamiek en voordracht in de stijl komen, hoe meer er vermeden wordt en hoe strakker het model
   zich eraan houdt.
 - **Tempo**, in slagen per minuut, van 40 tot 240. Een Jam begint op het tempo van de Seed.
-- **Zang**: Instrumentaal, Vrouw, Man of een van je opgenomen stemmen, met tot drie klankwoorden plus een keuzelijst **Aangepast** voor het zangtimbre (48 timbres, standaard **Geen** en onthouden, vooraan in de samengestelde stijl geplaatst), en direct ernaast een knop **Songtekst**. Als je **Vrouw** of **Man** kiest bij een vergrendelde partituur, wordt de regel `V: Vocal` automatisch in hele octaven naar het bereik van die stem verschoven (met behoud van akkoorden, begeleiding en tekstuitlijning, terwijl expliciete `[male]`/`[female]`-aanwijzingen in de songtekst leidend blijven). Klikken op **Songtekst** opent de volledige songteksteditor als pop-up (met sectietags, woordentelling en **Terug naar Seed**), zodat je woorden voor de volgende roll handmatig kunt bijwerken zonder Jam te verlaten of de Seed in je bibliotheek te wijzigen. Kleine regel- of woordwijzigingen binnen de bestaande cadans behouden de melodie bij **Roll**, terwijl grote herschrijvingen bij een vergrendelde **Roll** verminkte zang kunnen geven en mogelijk **Plan & Roll** vereisen (wat een ruimere melodievariant van de Seed schrijft; of begin in plaats daarvan een nieuwe take in de hoofdeditor). Elke ronde bewaart zijn eigen songtekst: klikken op of afspelen van een kaart in de Roll-geschiedenis herstelt de tekst van die ronde, en **Heel nummer** gebruikt de tekst van de ronde die je promoveert. Je kunt ook op **Songtekst** klikken bij een instrumentale Seed om tekst te typen, een stem te kiezen en een gezongen ronde te rollen. Wanneer een opgenomen stem is gekozen, opent **Steminstellingen** direct onder *Klank:* alle dertien steminstellingen (waaronder **Staartgate**, **Stemdrempel** en **Toonhoogtegrens**) voor de Jam, met **Standaardwaarden herstellen** op dezelfde kopregel.
+- **Zang**: Instrumentaal, Vrouw, Man of een van je opgenomen stemmen, met tot drie klankwoorden plus een keuzelijst **Aangepast** voor het zangtimbre (48 timbres, standaard **Geen** en onthouden, vooraan in de samengestelde stijl geplaatst), en direct ernaast een knop **Songtekst**. De eigen stem van de Seed zingt in het octaaf van de Seed. Bij de andere stem schuift de gezongen melodie hele octaven op als ze buiten het bereik van die stem ligt (akkoorden, begeleiding en woorden blijven op hun plaats, en `[male]`/`[female]`-aanwijzingen in de songtekst blijven leidend). Klikken op **Songtekst** opent de volledige songteksteditor als pop-up (met sectietags, woordentelling en **Terug naar Seed**), zodat je woorden voor de volgende roll handmatig kunt bijwerken zonder Jam te verlaten of de Seed in je bibliotheek te wijzigen. Kleine regel- of woordwijzigingen binnen de bestaande cadans behouden de melodie bij **Roll**, terwijl grote herschrijvingen bij een vergrendelde **Roll** verminkte zang kunnen geven en mogelijk **Plan & Roll** vereisen (wat een ruimere melodievariant van de Seed schrijft; of begin in plaats daarvan een nieuwe take in de hoofdeditor). Elke ronde bewaart zijn eigen songtekst: klikken op of afspelen van een kaart in de Roll-geschiedenis herstelt de tekst van die ronde, en **Heel nummer** gebruikt de tekst van de ronde die je promoveert. Je kunt ook op **Songtekst** klikken bij een instrumentale Seed om tekst te typen, een stem te kiezen en een gezongen ronde te rollen. Wanneer een opgenomen stem is gekozen, opent **Steminstellingen** direct onder *Klank:* alle dertien steminstellingen (waaronder **Staartgate**, **Stemdrempel** en **Toonhoogtegrens**) voor de Jam, met **Standaardwaarden herstellen** op dezelfde kopregel.
 - **Gevoel** (inklapbaar) verfijnt wat het vlak open laat. **Toonsoort** verplaatst melodie en akkoorden naar een andere toonsoort; **Beginnen bij** laat een korte ronde bij een sectie zoals het refrein beginnen in plaats van bij het begin; **Speelwijze** en **Stijlgreep** vervangen de keuze van het vlak voor hoe los er gespeeld wordt en hoe strak de stijl gevolgd wordt; **Afwerking** staat standaard op *Verfijnd (32 stappen)* (met *Schets (24 stappen)* als optie voor snellere schetsen); **Akkoorden** bepaalt hoe avontuurlijk de akkoorden van een nieuw plan zijn, voor Plan & Roll. **Zelfde seed** (standaard aan) maakt de volgende ronde met de seed van zijn basis, zodat hij alleen verschilt in wat je veranderde. **Standaardwaarden herstellen** zet de hele kaart terug. Je kunt ook de verticale scheidingslijnen tussen de drie panelen van Jam verslepen om ze breder of smaller te maken (dubbelklik om te resetten).
 
 Onder de bediening toont **Verstuurde stijl** de stijl die een roll verstuurt, en wat hij vermijdt.
@@ -1124,7 +1158,7 @@ Onder de bediening toont **Verstuurde stijl** de stijl die een roll verstuurt, e
 rendert ze met jouw instellingen: hetzelfde nummer met een andere klank. Een ronde is een kort fragment; hoe lang staat
 bij **Lengte van een Jam-ronde** in de instellingen, onder Audio, takes & stems. De ronde die speelt herhaalt zich
 terwijl de volgende wordt gemaakt, en de nieuwe faadt in zodra hij klaar is. Het getal op **Roll** zegt hoeveel je
-hebt veranderd.
+hebt veranderd. Er wordt de melodie gespeeld die je in de Seed hoort: een wijziging in de partituur van de Seed die je niet hebt gerenderd, telt niet mee.
 
 **Plan & Roll** schrijft eerst een nieuw plan vanuit de tekst van de Seed: nieuwe akkoorden, een nieuwe groove, een
 nieuwe structuur. Gebruik het als er meer moet veranderen dan de klank, zoals een ander genre of een ander gevoel. Het
@@ -1963,7 +1997,7 @@ Vink twee tot zes takes aan en druk op **Vergelijken** (dat verschijnt naast All
 
 De spelersbalk blijft onderaan het scherm zichtbaar in de bibliotheek, afspeellijsten, de editor en Jam — het openen of sluiten van de editor of Jam stopt het afspelen nooit. Klik of sleep in de golfvorm om te zoeken. Vorige en volgende lopen door de kaarten in de getoonde volgorde (of door de passes in de rolgeschiedenis wanneer Jam open is).
 
-**Afspelen tijdens het renderen.** Een nieuw nummer, of een Jam-ronde, begint te spelen terwijl de rest nog wordt gemaakt, zodat je kunt stoppen wat je niet bevalt zonder erop te wachten. Speelt er al iets anders, dan gaat dat door, en wacht het nieuwe nummer met **Afspelen** op zijn kaart. Zodra het klaar is, zie je de lengte en kun je erin heen en weer springen. Je zet het uit in **Instellingen**, onder **Audio, takes & stems**. Een opgenomen stem en vocale harmonie komen er pas aan het eind bij, dus die hoor je zodra het nummer klaar is.
+**Afspelen tijdens het renderen.** Een nieuw nummer, of een Jam-ronde, begint te spelen terwijl de rest nog wordt gemaakt, zodat je kunt stoppen wat je niet bevalt zonder erop te wachten. Speelt er al iets anders, dan gaat dat door, en wacht het nieuwe nummer met **Afspelen** op zijn kaart. Je kunt springen in het deel dat er al is, en de lengte is een schatting (~) tot het klaar is. Je zet het uit in **Instellingen**, onder **Audio, takes & stems**. Een opgenomen stem en vocale harmonie komen er pas aan het eind bij, dus die hoor je zodra het nummer klaar is.
 
 **Spring naar wat speelt.** Klikken op de titellink linksonder brengt je altijd direct naar de spelende take in zijn ruimte (en sluit de editor of Jam als die open staan) — of opent opnieuw de Jam-pagina waar een spelende Jam-pass is gemaakt. Tijdens het afspelen pulseert de link zachtjes om te laten zien dat je erop kunt klikken.
 

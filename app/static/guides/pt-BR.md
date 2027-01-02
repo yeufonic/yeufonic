@@ -182,6 +182,8 @@ funcionam pior, e marcadores de seção como `[Verse]` vão na letra, não aqui.
 Os chips **Vocal** abaixo escrevem no estilo por você: feminina, masculina ou dueto, e um caráter
 como soprosa ou rouca. São um atalho de digitação, e você pode editar o resultado à mão.
 
+**Sons**, embaixo da caixa, oferece instrumentos, jeitos de tocar, gêneros, produção e ritmo. Clique em um para adicioná-lo ao estilo, de novo para tirá-lo, e use as quatro barras dele para dizer com que força você o quer, de Sutil a Principal. Os instrumentos ficam em grupos como Synths, Cordas e Metais: clique em um grupo para abri-lo. O que você digita na caixa também aparece ali. Para tirar o estilo de uma gravação, veja [Extrair o estilo](#extracting-the-style).
+
 ### Rascunhar a letra {#drafting-the-lyrics}
 
 **A estrutura.** Acima da caixa da letra, enquanto ela não tem palavras, uma música tem uma **estrutura** para montar, como um instrumental: uma lista de seções que você pode reordenar, remover e acrescentar (intro, verso, pré-refrão, refrão, ponte, interlúdio, outro).
@@ -545,9 +547,9 @@ Clicar numa nota da pauta põe o cursor no ABC que a escreveu.
 
 ### O piano roll {#the-piano-roll}
 
-Clique em **Piano roll** na janela da partitura para abrir o editor MIDI visual. Em vez de editar letras ABC brutas, você vê e molda a melodia diretamente em uma grade interativa de altura e tempo.
+Clique em **Piano roll**, no alto do editor, para ver e moldar a melodia em uma grade de altura e tempo em vez de editar letras ABC. **Concluído** o fecha.
 
-O editor mostra as duas vozes da partitura ao mesmo tempo — **Vocal** (a melodia cantada principal em azul-celeste) e **Ins** (o acompanhamento instrumental em âmbar quente). As duas vozes estão sempre totalmente ativas, visíveis, selecionáveis e editáveis. Os botões **Desenhar** no canto superior esquerdo escolhem a que voz as notas novas são atribuídas quando você clica para adicioná-las.
+A partitura aparece em camadas: **Vocal** (a melodia cantada, azul-celeste), **Instr.** (o instrumento, âmbar), **Harmonia** (verde) e **Acordes** (claros, atrás da melodia). **Camada**, no alto à esquerda, escolhe em que você trabalha. Em **Todos** você pode selecionar e editar tudo, e uma nova nota vai para a camada da última nota clicada. Em qualquer outra, só aquela camada pode ser selecionada, as novas notas vão para ela e o resto fica esmaecido. O olho ao lado de uma camada a oculta, e o alto-falante a silencia. Escolher uma camada não muda nenhuma nota: **Mover para…** coloca as notas selecionadas em outra.
 
 A faixa **Vocal** é uma única linha cantada: um render canta a melodia dela, então notas empilhadas ali (uma harmonia escrita sobre a melodia) não são cantadas, e o piano roll avisa ao lado do tom e do andamento. Uma nota empilhada não recebe palavra própria, e as palavras seguintes ficam no lugar. Para harmonias, peça no estilo (por exemplo "vocal harmonies" ou "backing vocals").
 
@@ -555,23 +557,41 @@ A faixa **Harmony** (verde) guarda a harmonia que você mesmo escreve, só nas p
 
 #### Editar notas {#editing-notes}
 
-- **Adicionar uma nota:** clique em uma célula vazia da grade para criar uma nota nessa altura e nesse momento. A nota toca na hora para você ouvir o tom.
-- **Selecionar notas:** clique em uma nota para selecioná-la. Segure <kbd>Shift</kbd> ou <kbd>Ctrl</kbd>/<kbd>Cmd</kbd> ao clicar para selecionar várias notas nas partes vocal e instrumental. Clique e arraste uma **caixa de seleção** sobre uma área vazia para selecionar uma frase ou passagem em todas as vozes. Pressione <kbd>Ctrl</kbd>+<kbd>A</kbd> (<kbd>Cmd</kbd>+<kbd>A</kbd> no macOS) ou clique em **Selecionar tudo** para selecionar todas as notas da partitura. Para selecionar todas as notas do cursor de reprodução até o fim da música, pressione <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>A</kbd> ou <kbd>Alt</kbd>+<kbd>A</kbd> (ou clique em **Do cursor ▶** na barra de ferramentas).
-- **Mover notas:** arraste uma nota selecionada para adiantá-la ou atrasá-la, ou na vertical para transpor a altura. Quando várias notas estão selecionadas — vocais, instrumentais ou de ambas — elas se movem juntas, mantendo o tempo relativo, as melodias e a letra.
-- **Duração:** arraste a borda direita de uma nota para alongá-la ou encurtá-la. O seletor **Ajuste** (1/16, 1/8 ou 1/4 de nota) prende os movimentos e redimensionamentos a divisões musicais limpas.
-- **Excluir notas:** clique duas vezes em uma nota para excluí-la, ou selecione uma ou várias e pressione <kbd>Delete</kbd> ou <kbd>Backspace</kbd>.
-- **Copiar, recortar, colar e repetir:** selecione algumas notas, que ficam brancas, e pressione <kbd>Ctrl</kbd>+<kbd>C</kbd> (<kbd>Cmd</kbd>+<kbd>C</kbd>) ou **Copiar**. <kbd>Ctrl</kbd>+<kbd>X</kbd> recorta as notas. <kbd>Ctrl</kbd>+<kbd>V</kbd> ou **Colar** as coloca a partir do compasso em que está o cursor de reprodução, por cima do que havia ali, e <kbd>Ctrl</kbd>+<kbd>D</kbd> as repete logo em seguida. A letra vai junto; os acordes, não.
+- **Adicionar uma nota:** Clique em um lugar vazio da grade. A nota soa na hora e dura o mesmo que a última que você alongou ou encurtou, ou então um passo da **Grade**.
+- **Selecionar notas:** Clique em uma nota, ou segure <kbd>Shift</kbd> ou <kbd>Ctrl</kbd>/<kbd>Cmd</kbd> e clique em várias. Arraste um retângulo sobre um espaço vazio para selecionar um trecho. <kbd>Ctrl</kbd>+<kbd>A</kbd> (<kbd>Cmd</kbd>+<kbd>A</kbd> no macOS) ou **Selecionar tudo** seleciona tudo na camada em que você trabalha, ou a partitura inteira em **Todos**. <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>A</kbd>, <kbd>Alt</kbd>+<kbd>A</kbd> ou **Do cursor ▶** seleciona do cursor de reprodução até o fim.
+- **Mover notas:** Arraste uma nota selecionada para os lados para mudar quando ela soa, ou para cima e para baixo para mudar a altura. Tudo o que está selecionado vai junto, inclusive a letra. <kbd>Shift</kbd>+<kbd>↑</kbd>/<kbd>↓</kbd> move as notas selecionadas um semitom, e <kbd>Ctrl</kbd>+<kbd>↑</kbd>/<kbd>↓</kbd> (<kbd>Cmd</kbd> no macOS) uma oitava.
+- **Mudar a duração:** Arraste a borda direita de uma nota. Com várias selecionadas, todas ficam mais longas ou mais curtas na mesma medida. A **Grade** (nota de 1/32, 1/16, 1/8 ou 1/4) é o passo com que as notas se movem e se esticam.
+- **Excluir notas:** Clique com o botão direito ou dê um duplo clique em uma nota. Para excluir várias, selecione-as e pressione <kbd>Delete</kbd> ou <kbd>Backspace</kbd>. Se em **Todos** você excluir o fim de uma música, os acordes e os nomes de seção dos compassos que ficaram vazios também saem.
+- **Copiar, recortar, colar e repetir:** Selecione algumas notas, que ficam brancas, e pressione <kbd>Ctrl</kbd>+<kbd>C</kbd> (<kbd>Cmd</kbd>+<kbd>C</kbd>) ou **Copiar**. <kbd>Ctrl</kbd>+<kbd>X</kbd> as recorta. <kbd>Ctrl</kbd>+<kbd>V</kbd> ou **Colar** as coloca a partir do compasso em que está o cursor de reprodução, por cima do que houver, e <kbd>Ctrl</kbd>+<kbd>D</kbd> as repete logo em seguida. A letra delas vai junto, e em **Todos** os acordes também. Uma seção inteira mantém o nome onde você a cola. Colada no fim da música, as palavras dela também são adicionadas ao fim da letra.
 - **Desfazer e refazer:** cada edição, movimento, redimensionamento, adição e exclusão de uma nota fica no histórico. Pressione <kbd>Ctrl</kbd>+<kbd>Z</kbd> (<kbd>Cmd</kbd>+<kbd>Z</kbd>) para desfazer, e <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Z</kbd> ou <kbd>Ctrl</kbd>+<kbd>Y</kbd> para refazer.
 - **Ouvir teclas:** clique em uma tecla do teclado de piano à esquerda para ouvir a altura dela.
 - **Maximizar:** clique em **Maximizar** na barra de cima para estender o piano roll por toda a largura da janela do navegador.
 
 #### Linha do tempo, seções e acordes {#timeline-sections-and-chords}
 
-Ao longo da régua de cima, a linha do tempo mostra os números de compasso e os limites das seções:
-- **Renomear seções:** clique em um marcador de seção (`intro`, `verse`, `chorus` etc.) para editar o nome ou reatribuí-la.
-- **Editar acordes:** logo abaixo da régua de compassos, a faixa de acordes mostra a progressão harmônica da música. Clique em um acorde existente para renomeá-lo (por exemplo, trocar `C` por `Am7` ou `G/B`), ou em um compasso vazio para pôr um acorde novo.
+No alto ficam os números dos compassos com as seções, e embaixo deles os acordes. Clique ou arraste em qualquer uma das duas linhas para mover o cursor de reprodução.
+- **Nomear uma seção:** Clique com o botão direito ou dê um duplo clique na linha dos números de compasso, digite o nome (`intro`, `verse`, `chorus` e assim por diante) e pressione <kbd>Enter</kbd>.
+- **Adicionar ou mudar um acorde:** Clique com o botão direito ou dê um duplo clique na linha dos acordes e digite o nome, por exemplo `Am7` ou `G/B`. <kbd>Enter</kbd> o mantém, <kbd>Tab</kbd> vai para o próximo acorde e <kbd>Escape</kbd> deixa como estava.
+- **Mover um acorde:** Escolha **Acordes** como camada. Cada acorde é então selecionado, arrastado, copiado e excluído inteiro.
 - **Harmonizar compassos vazios (Preencher lacunas):** clique em **Preencher lacunas** na barra de ferramentas para preencher os compassos vazios do acompanhamento instrumental com notas geradas a partir da progressão de acordes.
 - **Remover compassos vazios (Compactar lacunas):** clique em **Compactar lacunas** para remover os compassos vazios e silenciosos nas duas vozes, deslocando para a esquerda as notas e acordes seguintes para eliminar buracos indesejados no arranjo.
+
+#### Tocar uma melodia {#playing-a-tune-in}
+
+- **Um piano no teclado do computador:** Pressione **Teclado**. A fileira do meio das letras toca as teclas brancas, a de cima as pretas, e <kbd>Z</kbd> e <kbd>X</kbd> descem e sobem uma oitava. As letras aparecem no piano à esquerda. Pressione **Teclado** de novo para ter os atalhos de volta.
+- **Gravar:** Pressione o botão de gravação ao lado de **Tocar**. Depois de um compasso de cliques, o que você toca é escrito a partir do cursor de reprodução, no passo mais próximo da **Grade**. O botão diz para qual camada vai: **● Gravar Vocal** para a melodia cantada, **● Gravar Instr.** para um instrumento. Toma o lugar do que aquela camada tinha ali, e um só Desfazer o retira.
+
+#### Começar com a sua própria melodia {#starting-from-your-own-tune}
+
+Abra o piano roll em uma música ou instrumental novos que ainda não tenham partitura, e desenhe ou grave uma melodia. Pressione **Concluído** e depois **Renderizar esta partitura**: o take mantém a sua melodia, e uma música canta a sua letra com ela. Em uma música, deixe um ou dois compassos antes do canto, porque o YuE2 costuma cantarolar ou pular as primeiras palavras quando se canta desde o primeiro tempo.
+
+#### Deixar o YuE2 escrever o resto {#letting-yue2-write-the-rest}
+
+**Continuar** mantém tudo o que vem antes do compasso em que está o cursor de reprodução, nota por nota, e faz o YuE2 escrever o resto da partitura, até o fim da sua letra ou da estrutura de um instrumental. Clique no alto para escolher o compasso. Pressione de novo para ter outra versão, ou desfaça para voltar atrás. Você ouve o resultado quando renderiza a partitura.
+
+- **Para terminar uma melodia que você começou:** escreva antes a letra toda, com as tags de seção, para o YuE2 saber o que ainda vem.
+- **Para alongar uma música pronta:** adicione as novas seções à letra, exclua o final instrumental, se houver, e pressione **Continuar**.
+- **Ouça a parte nova:** as palavras dela nem sempre saem claras. Nesse caso, tente outra versão.
 
 #### Letra e acompanhamento karaokê {#lyrics-and-karaoke-tracking}
 
@@ -582,9 +602,10 @@ Na parte de baixo do piano roll, uma faixa de letra própria alinha cada sílaba
 - **Ajustar ao take:** Coloca cada palavra na nota em que o take renderizado realmente a canta, usando as batidas do próprio take e âncoras por trecho após interlúdios longos. Na primeira vez separa e ouve a voz, o que pode levar alguns minutos; depois é rápido. Trechos improvisados ou pulados ficam em branco em vez de receberem palavras soltas aleatórias. Requer um take com áudio em um idioma que o Whisper entenda.
 - **Ajustar à melodia:** Alinhamento melódico sensível às frases que distribui a letra sem usar tempos de áudio, respeitando pausas e dividindo palavras com várias sílabas com clareza.
 - **Vocais de apoio e ecos entre parênteses:** Frases entre parênteses cantadas sobre notas vocais transcritas aparecem entre parênteses no piano roll para você ver e editar; linhas faladas sobre pausas são omitidas.
-- **Editar sílabas:** clique em um rótulo de letra (ou selecione uma nota vocal e pressione <kbd>L</kbd>) para editar o texto. Se você digitar sílabas separadas por espaços ou hifens (por exemplo `Hel- lo world`), elas são distribuídas automaticamente pelas notas vocais consecutivas.
+- **Editar sílabas:** Clique em uma palavra da faixa (ou selecione uma nota cantada e pressione <kbd>L</kbd>) e digite. <kbd>Tab</kbd> vai para a próxima nota. Várias palavras, ou sílabas com hífens (`Hel- lo world`), preenchem também as notas seguintes.
 - **Destaque ao passar o mouse:** passar o mouse sobre um rótulo de letra destaca a nota correspondente na grade, e passá-lo sobre uma nota vocal destaca o rótulo dela embaixo.
 - **Bolinha de karaokê:** durante a reprodução, uma bolinha animada pula sobre cada nota enquanto é cantada, e a sílaba ativa e a nota da grade acendem em tempo real.
+- **As palavras como são cantadas:** Enquanto você toca **Com o take**, a faixa mostra cada palavra quando ela é ouvida no take, com a que está sendo cantada acesa. Na primeira vez, o take é ouvido, como em **Ajustar ao take**. Ao parar, as palavras das notas voltam.
 
 #### Reprodução e acompanhamento harmônico {#playback-and-harmony-accompaniment}
 
@@ -595,6 +616,7 @@ Pressione <kbd>Space</kbd> ou clique em **▶ Tocar** para começar a tocar do c
 - **Navegar por compassos:** pressione <kbd>Seta para a esquerda</kbd> e <kbd>Seta para a direita</kbd> para voltar e avançar compasso a compasso, ou <kbd>Home</kbd> para voltar direto ao começo.
 - **Tocar com:** o menu ao lado de **Chords** toca áudio junto com o piano roll a partir do cursor. **Com o take** toca o próprio take; **Com a gravação** toca a gravação de onde saiu um cover ou instrumental, seguindo as batidas dela para que um andamento tocado à mão continue no tempo. Útil para uma música que você não conhece.
 - **Dividir E/D:** Ao lado do menu **Tocar com**, alterna o estéreo dividido ao tocar **Com o take** ou **Com a gravação**. Quando ativado, notas MIDI, clique e acordes do piano roll vão para o canal esquerdo e o áudio do take ou da gravação vai para o canal direito, facilitando conferir a sincronia de ouvido. Pode ser alternado ao vivo durante a reprodução.
+- **Som do roll:** o menu no alto escolhe o instrumento com que o piano roll toca. Na primeira vez, os sons dele são buscados (menos de 10 MB) e guardados.
 
 #### Atalhos de teclado {#keyboard-shortcuts}
 
@@ -607,12 +629,15 @@ Pressione <kbd>Space</kbd> ou clique em **▶ Tocar** para começar a tocar do c
 | <kbd>C</kbd> ou <kbd>M</kbd> | Ligar / desligar o clique audível (metrônomo) |
 | <kbd>H</kbd> | Ligar / desligar o acompanhamento de acordes |
 | <kbd>Delete</kbd> / <kbd>Backspace</kbd> | Excluir as notas selecionadas |
+| Clique direito | Excluir a nota sob o ponteiro |
+| <kbd>Shift</kbd>+<kbd>↑</kbd> / <kbd>↓</kbd> | Subir ou descer um semitom as notas selecionadas |
+| <kbd>Ctrl</kbd>+<kbd>↑</kbd> / <kbd>↓</kbd> | Subir ou descer uma oitava as notas selecionadas |
 | <kbd>Ctrl</kbd>+<kbd>C</kbd> / <kbd>Ctrl</kbd>+<kbd>X</kbd> / <kbd>Ctrl</kbd>+<kbd>V</kbd> | Copiar, recortar ou colar as notas selecionadas |
 | <kbd>Ctrl</kbd>+<kbd>D</kbd> | Repetir as notas selecionadas logo em seguida |
 | <kbd>Ctrl</kbd>+<kbd>Z</kbd> / <kbd>Cmd</kbd>+<kbd>Z</kbd> | Desfazer a última edição |
 | <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Z</kbd> / <kbd>Ctrl</kbd>+<kbd>Y</kbd> | Refazer |
-| <kbd>Ctrl</kbd>+<kbd>A</kbd> / <kbd>Cmd</kbd>+<kbd>A</kbd> | Selecionar todas as notas das duas vozes |
-| <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>A</kbd> / <kbd>Alt</kbd>+<kbd>A</kbd> | Selecionar todas as notas do cursor ao fim nas duas vozes |
+| <kbd>Ctrl</kbd>+<kbd>A</kbd> / <kbd>Cmd</kbd>+<kbd>A</kbd> | Selecionar tudo na camada |
+| <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>A</kbd> / <kbd>Alt</kbd>+<kbd>A</kbd> | Selecionar tudo na camada a partir do cursor de reprodução |
 | <kbd>+</kbd> ou <kbd>=</kbd> | Aumentar a escala horizontal |
 | <kbd>-</kbd> ou <kbd>_</kbd> | Diminuir a escala horizontal |
 | <kbd>0</kbd> | Rolar até as notas (ajustar a vista) |
@@ -725,7 +750,7 @@ gostou.
 Nos menus do editor, passar o mouse sobre uma interpretação mostra o que ela faz.
 
 Marque **manter esta seed** para manter a mesma seed entre renders; desmarcada, cada render sorteia uma
-nova.
+nova. Depois que você marca ou desmarca a opção, ela fica assim para todos os takes que abrir ou começar.
 
 Um render usa o que o editor mostra: o estilo, o LoRA de estilo e as forças dele, o limite de duração, o modo,
 a interpretação e a seed, mesmo ao renderizar de novo a própria partitura de um take.
@@ -1017,6 +1042,15 @@ Espere um bom rascunho, não uma transcrição. Comparado com a letra real de du
 
 **Linhas faladas ficam entre parênteses.** O Whisper transcreve fala tão bem quanto canto, então uma introdução falada ou conversa de um videoclipe pode parar na letra de um cover. Uma linha ouvida sem nenhuma nota cantada por perto na partitura transcrita é colocada entre parênteses, e palavras entre parênteses não são ligadas a notas. Confira: apague uma linha que foi falada, ou tire os parênteses de uma que foi cantada.
 
+### Extrair o estilo {#extracting-the-style}
+
+**Extrair o estilo**, ao lado de **Extrair a letra**, ouve a gravação e escreve o estilo dela na caixa Estilo: o tipo de música, quem canta, os instrumentos, o clima e o andamento. Serve para um cover e para um instrumental feito de uma gravação.
+
+- A escuta é feita no seu próprio PC. Na primeira vez, um modelo pequeno é baixado (25 MB).
+- O que não é certo fica de fora, e pode haver erros, então leia e mude o que quiser. **Escrever estilo** pode transformá-lo em uma descrição mais completa.
+- Você é consultado antes que um estilo que digitou seja substituído.
+- Para usar o estilo em uma música nova, pressione **Música** no alto do editor: ele continua na caixa.
+
 ---
 
 ## Instrumentais {#instrumentals}
@@ -1104,12 +1138,12 @@ você parou. **Novo Jam** volta ao som do Seed e exclui as passagens.
   etiqueta para adicioná-la ou removê-la, ou digite a sua na busca. Arraste as quatro barras de um elemento para dizer
   quanto ele pesa, de sutil a principal. **Escolher um estilo…** pega os elementos de um estilo salvo no
   editor ou de um integrado. O seletor de **LoRA de estilo** é o do editor, com as intensidades de som e de partitura,
-  e uma LoRA treinada num corpus mostra as músicas que aprendeu: clique numa para pegar o som dela. Nenhum dos dois muda o andamento: a passagem mantém o do Seed.
+  e uma LoRA treinada num corpus mostra as músicas que aprendeu: clique numa para pegar o som dela. Nenhum dos dois muda o andamento: a passagem mantém o do Seed. Os instrumentos ficam em grupos como Synths, Cordas e Metais: clique em um para abri-lo.
 - **Clima** é o painel de Escuro a Brilhante e de Calmo a Energético. Quanto mais longe do centro estiver o ponto, mais
   palavras de clima, dinâmica e interpretação ele põe no estilo, mais coisas a evitar ele acrescenta e mais firme o
   modelo se mantém nelas.
 - **Andamento**, em batidas por minuto, de 40 a 240. Um Jam começa no andamento do Seed.
-- **Vocal**: Instrumental, Feminino, Masculino ou uma das suas vozes gravadas, com até três palavras de timbre mais um menu suspenso **Personalizado** de timbre vocal (48 timbres, padrão **Nenhum** e memorizado, posicionado no início do estilo enviado), e um botão **Letra** logo ao lado. Escolher **Feminino** ou **Masculino** em uma partitura travada desloca automaticamente a linha `V: Vocal` em oitavas inteiras para o registro dessa voz (preservando acordes, acompanhamento e alinhamento da letra, enquanto deixa no comando as marcações explícitas `[male]`/`[female]` na letra). Clicar em **Letra** abre o popup completo do editor de letras (com marcações de seção, contagem de palavras e **Redefinir para o Seed**) para ajustar palavras manualmente para o próximo Roll sem sair do Jam nem alterar o Seed na sua biblioteca. Pequenas edições de versos ou palavras que se encaixam na cadência existente mantêm a melodia no **Roll**, enquanto reescritas completas podem gerar vocais embaralhados em um **Roll** travado e exigir **Plan & Roll** (que escreve uma variação melódica mais ampla do Seed; ou comece um novo take no editor principal). Cada passagem guarda a própria letra: clicar ou tocar um cartão no Histórico de Rolls restaura a letra daquela passagem, e **Música completa** usa a letra da passagem que você promove. Você também pode clicar em **Letra** em um Seed instrumental para digitar palavras, escolher uma voz e fazer um Roll cantado. Quando uma voz gravada é escolhida, **Ajustes da voz** logo abaixo de *Tone:* abre todas as treze configurações da voz (incluindo **Gate final**, **Detecção** e **Tom mínimo**) para o Jam, com **Restaurar padrões** na mesma linha de cabeçalho.
+- **Vocal**: Instrumental, Feminino, Masculino ou uma das suas vozes gravadas, com até três palavras de timbre mais um menu suspenso **Personalizado** de timbre vocal (48 timbres, padrão **Nenhum** e memorizado, posicionado no início do estilo enviado), e um botão **Letra** logo ao lado. A voz do próprio Seed canta na oitava do Seed. Com a outra voz, a melodia cantada se move oitavas inteiras se estiver fora da extensão dessa voz (acordes, acompanhamento e letra ficam no lugar, e as marcações `[male]`/`[female]` na letra continuam no comando). Clicar em **Letra** abre o popup completo do editor de letras (com marcações de seção, contagem de palavras e **Redefinir para o Seed**) para ajustar palavras manualmente para o próximo Roll sem sair do Jam nem alterar o Seed na sua biblioteca. Pequenas edições de versos ou palavras que se encaixam na cadência existente mantêm a melodia no **Roll**, enquanto reescritas completas podem gerar vocais embaralhados em um **Roll** travado e exigir **Plan & Roll** (que escreve uma variação melódica mais ampla do Seed; ou comece um novo take no editor principal). Cada passagem guarda a própria letra: clicar ou tocar um cartão no Histórico de Rolls restaura a letra daquela passagem, e **Música completa** usa a letra da passagem que você promove. Você também pode clicar em **Letra** em um Seed instrumental para digitar palavras, escolher uma voz e fazer um Roll cantado. Quando uma voz gravada é escolhida, **Ajustes da voz** logo abaixo de *Tone:* abre todas as treze configurações da voz (incluindo **Gate final**, **Detecção** e **Tom mínimo**) para o Jam, com **Restaurar padrões** na mesma linha de cabeçalho.
 - **Sensação** (recolhível) ajusta o que o painel deixa solto. **Tom** leva a melodia e os acordes para outro tom; **Começar em** faz uma passagem curta tocar a partir de uma seção, como o refrão, em vez do início; **Interpretação** e **Fidelidade ao estilo** substituem a escolha do painel sobre a soltura da execução e o quanto o estilo é seguido; **Acabamento** vem por padrão em *Polido (32 passos)* (com *Rascunho (24 passos)* opcional para esboços mais rápidos); **Acordes** define o quão ousados são os acordes de um plano novo, para o Plan & Roll. **Mesmo seed** (ligado por padrão) faz a próxima passagem com o seed da base, para que só mude o que você alterou. **Restaurar padrões** volta o cartão inteiro ao início. Você também pode arrastar os divisores verticais entre os três painéis do Jam para alargá-los ou estreitá-los (clique duplo para restaurar).
 
 Abaixo dos controles, **Estilo enviado** mostra o estilo que um Roll vai enviar e o que ele evita.
@@ -1118,7 +1152,7 @@ Abaixo dos controles, **Estilo enviado** mostra o estilo que um Roll vai enviar 
 renderiza com as suas configurações: a mesma música com outro som. Uma passagem é um trecho curto; a duração fica em
 **Duração de uma passagem do Jam** nas Configurações, em Áudio, takes e stems. A passagem que está tocando se repete
 enquanto a próxima é feita, e a nova entra com fade quando fica pronta. O número no **Roll** diz quantas coisas você
-mudou.
+mudou. Ele toca a melodia que você ouve no Seed: uma edição na partitura do Seed que você não renderizou fica de fora.
 
 **Plan & Roll** escreve primeiro um plano novo a partir da letra do Seed: acordes, groove e estrutura novos. Use quando
 a mudança vai além do som, como outro gênero ou outra sensação. Demora mais que o **Roll** e pode mudar bastante a
@@ -1950,7 +1984,7 @@ Marque de dois a seis takes e pressione **Comparar** (aparece ao lado de Selecio
 
 A barra do player permanece visível na parte inferior na biblioteca, playlists, no editor e no Jam — abrir ou fechar o editor ou o Jam nunca interrompe a reprodução. Clique ou arraste na forma de onda para navegar. Anterior e próximo percorrem os cartões na ordem mostrada (ou os passes do histórico enquanto o Jam estiver aberto).
 
-**Tocar durante a renderização.** Uma música nova, ou uma passagem do Jam, começa a tocar enquanto o resto ainda está sendo criado, então você pode parar a que não agradar sem esperar o fim. Se outra coisa estiver tocando, ela continua, e a música nova espera com **Tocar** no cartão dela. Quando termina, a duração aparece e você pode navegar por ela. Desative em **Configurações**, em **Áudio, takes e stems**. Uma voz gravada e a harmonia vocal entram no final, então você as ouve quando a música estiver pronta.
+**Tocar durante a renderização.** Uma música nova, ou uma passagem do Jam, começa a tocar enquanto o resto ainda está sendo criado, então você pode parar a que não agradar sem esperar o fim. Se outra coisa estiver tocando, ela continua, e a música nova espera com **Tocar** no cartão dela. Você pode navegar pela parte que já está pronta, e a duração é uma estimativa (~) até terminar. Desative em **Configurações**, em **Áudio, takes e stems**. Uma voz gravada e a harmonia vocal entram no final, então você as ouve quando a música estiver pronta.
 
 **Ir para o que está tocando.** Clicar no link do título no canto inferior esquerdo sempre leva você diretamente ao take em reprodução no espaço dele (fechando o editor ou o Jam, se estiverem abertos) — ou reabre a página do Jam onde um passe em reprodução foi criado. Enquanto o áudio toca, o link pulsa suavemente para indicar que é clicável.
 

@@ -54,6 +54,8 @@ LoRA。兩種方式都能編輯樂譜，然後從成品中分離出分軌。
 - **純音樂：**逐段搭建結構，或演奏一段錄音的樂譜。
 - **錄一段旋律：**唱、哼或用樂器彈出一段旋律，把幾個小節擴展成一整首歌。
 - **翻唱和純音樂的 MIDI 匯入：**用鋼琴捲簾和 sf2 編輯 MIDI。
+- **鋼琴捲簾：** 畫出、彈奏或錄製一段旋律，依圖層編輯旋律、樂器與和絃，其餘部分交給 YuE2 來寫。
+- **從錄音得到風格：** **提取風格**會聽出一首歌的曲風、樂器、情緒和速度，並替你寫好風格。
 - **風格 LoRA：**使用已發布的，或在 ComfyUI 引擎上用一個歌曲資料夾訓練你自己的。
 - **錄製的音色：**用你自己的歌聲或語料庫裡的歌手訓練一個音色，讓任何版本都用它來唱（Docker 和 Windows）；見[錄製的音色](#recorded-voices)。
 - **Jam：**不停下音樂，給你的版本換個玩法：改變聲音、情緒、速度或歌手，生成保留歌曲旋律與和弦的短片段，留下你喜歡的那一個；見 [Jam](#jam)。
@@ -1199,6 +1201,7 @@ services:
   和 aufr33/viperx 製作的 Mel-Band RoFormer Karaoke 模型，用來進行人聲分離與卡拉 OK 分軌。MIT。
 - Meta AI 的 [MMS-FA](https://github.com/facebookresearch/fairseq/tree/main/examples/mms)（CC BY-NC 4.0），搭配
   Ulf Hermjakob / USC ISI 的 [uroman](https://github.com/isi-nlp/uroman)（Apache 2.0），用於多語言波形歌詞對齊。
+- [Discogs-EffNet](https://essentia.upf.edu/models.html) 及其分類器，來自 Universitat Pompeu Fabra 的 Music Technology Group，用於聽出錄音的風格。CC BY-NC-SA 4.0。
 - Paul Rosen 和 Gregory Dyke 的 [abcjs](https://github.com/paulrosen/abcjs)，用於五線譜。
   MIT，內建於 `app/static/` 中，因此可離線使用。
 

@@ -50,6 +50,8 @@ a corpus of music. Edit the score either way, then pull the stems out of the res
 - **Instrumentals:** build the structure section by section, or play a recording's score.
 - **Record a tune:** sing, hum or play one on an instrument, and expand a few bars into a whole song.
 - **MIDI import for covers and instrumentals:** MIDI editing with piano roll and sf2.
+- **Piano roll:** draw, play in or record a tune, edit the melody, the instrument and the chords as layers, and let YuE2 write the rest of the song.
+- **A style from a recording:** **Extract style** hears the genre, instruments, mood and tempo of a song and writes the style for you.
 - **Style LoRAs:** use published ones, or, with the ComfyUI engine, train your own from a folder of songs.
 - **Recorded voices:** train a voice from your own singing or a corpus's singer, and have any take sung in it (Docker and Windows); see [Recorded voices](#recorded-voices).
 - **Jam:** give your takes another spin without stopping the music: change the sound, mood, tempo or singer, roll short passes that keep the song's melody and chords, and keep the one you like; see [Jam](#jam).
@@ -1186,6 +1188,8 @@ cut.
 - [MMS-FA](https://github.com/facebookresearch/fairseq/tree/main/examples/mms) by Meta AI (CC BY-NC 4.0) paired with
   [uroman](https://github.com/isi-nlp/uroman) by Ulf Hermjakob / USC ISI (Apache 2.0) for multilingual waveform lyric
   alignment.
+- [Discogs-EffNet](https://essentia.upf.edu/models.html) and its classifiers, by the Music Technology Group at Universitat Pompeu Fabra, to hear a
+  recording's style. CC BY-NC-SA 4.0.
 - [abcjs](https://github.com/paulrosen/abcjs) by Paul Rosen and Gregory Dyke, for staff notation.
   MIT, vendored in `app/static/` so it works offline.
 

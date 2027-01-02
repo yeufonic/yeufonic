@@ -52,6 +52,8 @@ Web インターフェースです。プロンプトから曲を書いたり、�
 - **インスト:** 構成をセクションごとに組み立てるか、録音の楽譜を演奏させます。
 - **メロディを録音:** 歌う、ハミングする、楽器で弾くなどして録り、数小節をまるごと 1 曲に広げます。
 - **カバーとインストのための MIDI インポート:** ピアノロールと SF2 による MIDI 編集。
+- **ピアノロール：** メロディーを描く、弾く、録音する。メロディー、楽器、コードをレイヤーとして編集し、曲の続きは YuE2 に書かせます。
+- **録音からスタイルを：** **スタイルを抽出**が曲のジャンル、楽器、雰囲気、テンポを聴き取り、スタイルを書きます。
 - **スタイル LoRA:** 公開されているものを使うか、ComfyUI エンジンなら曲のフォルダーから自分で学習できます。
 - **録音した声:** 自分の歌やコーパスの歌手から声を学習し、どのテイクでもその声で歌わせます（Docker と Windows）。[録音した声](#recorded-voices)を参照してください。
 - **Jam:** 音楽を止めずにテイクに別のひねりを加えます。サウンド、ムード、テンポ、歌い手を変え、曲のメロディとコードを保ったまま短いパスを生成し、気に入ったものを残せます。[Jam](#jam) を参照してください。
@@ -1197,6 +1199,7 @@ PowerShell なら `setx TRAIN_MIN_STEPS 600` を実行してから Yeufonic を�
   viperx による BS-Roformer ボーカルモデル、および aufr33/viperx による Mel-Band RoFormer Karaoke モデル。MIT。
 - 多言語の波形歌詞アライメントのために、Meta AI による [MMS-FA](https://github.com/facebookresearch/fairseq/tree/main/examples/mms)（CC BY-NC 4.0）と、
   Ulf Hermjakob / USC ISI による [uroman](https://github.com/isi-nlp/uroman)（Apache 2.0）の組み合わせ。
+- [Discogs-EffNet](https://essentia.upf.edu/models.html) とその分類器（Universitat Pompeu Fabra の Music Technology Group）：録音のスタイルを聴き取るため。CC BY-NC-SA 4.0。
 - 五線譜には Paul Rosen と Gregory Dyke による [abcjs](https://github.com/paulrosen/abcjs)。
   MIT。オフラインで動くよう `app/static/` に同梱しています。
 

@@ -52,6 +52,8 @@ un corpus de musique. Dans les deux cas, modifiez la partition, puis extrayez le
 - **Instrumentaux :** construire la structure section par section, ou jouer la partition d’un enregistrement.
 - **Enregistrer un air :** le chanter, le fredonner ou le jouer sur un instrument, et développer quelques mesures en une chanson entière.
 - **Import MIDI pour les reprises et les instrumentaux :** édition MIDI avec piano roll et sf2.
+- **Piano roll :** dessinez, jouez ou enregistrez un air, modifiez la mélodie, l'instrument et les accords par calques, et laissez YuE2 écrire la suite de la chanson.
+- **Un style tiré d'un enregistrement :** **Extraire le style** entend le genre, les instruments, l'ambiance et le tempo d'une chanson et écrit le style pour vous.
 - **LoRA de style :** utiliser ceux qui sont publiés ou, avec le moteur ComfyUI, entraîner les vôtres à partir d’un dossier de chansons.
 - **Voix enregistrées :** entraîner une voix à partir de votre propre chant ou du chanteur d’un corpus, et faire chanter n’importe quelle prise avec elle (Docker et Windows) ; voir [Voix enregistrées](#recorded-voices).
 - **Jam :** donnez un nouveau tour à vos prises sans arrêter la musique : changez le son, l’ambiance, le tempo ou le chanteur, lancez des passes courtes qui gardent la mélodie et les accords de la chanson, et gardez celle qui vous plaît ; voir [Jam](#jam).
@@ -1216,6 +1218,8 @@ publiée.
 - [MMS-FA](https://github.com/facebookresearch/fairseq/tree/main/examples/mms) par Meta AI (CC BY-NC 4.0) associé à
   [uroman](https://github.com/isi-nlp/uroman) par Ulf Hermjakob / USC ISI (Apache 2.0) pour l’alignement multilingue
   des paroles sur la forme d’onde.
+- [Discogs-EffNet](https://essentia.upf.edu/models.html) et ses classifieurs, du Music Technology Group de l’Universitat Pompeu Fabra, pour entendre le style
+  d’un enregistrement. CC BY-NC-SA 4.0.
 - [abcjs](https://github.com/paulrosen/abcjs) par Paul Rosen et Gregory Dyke, pour la notation sur portée.
   MIT, intégré dans `app/static/` pour fonctionner hors ligne.
 

@@ -78,6 +78,8 @@
  "Drifting colour": "Drifting color",
  "Minimise": "Minimize",
  "Psychedelic colour": "Psychedelic color",
+ "Moustache": "Mustache",
+ "Jumper": "Sweater",
  "Levelling": "Leveling",
  "cancelled": "canceled",
  "Analysing": "Analyzing",
@@ -103,7 +105,5 @@
  "Colour value must be a hex string like #7b5cff": "Color value must be a hex string like #7b5cff",
  "Invalid hex colour: {value}": "Invalid hex color: {value}",
  "nothing is sung in the sections chosen, so there is nothing to harmonise": "nothing is sung in the sections chosen, so there is nothing to harmonize",
- "nothing is sung in this section, so there is nothing to harmonise": "nothing is sung in this section, so there is nothing to harmonize",
- "Moustache": "Mustache",
- "Jumper": "Sweater"
+ "nothing is sung in this section, so there is nothing to harmonise": "nothing is sung in this section, so there is nothing to harmonize"
 }

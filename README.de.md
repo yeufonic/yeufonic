@@ -52,6 +52,8 @@ einer Sammlung von Musik. Bearbeite in beiden Fällen die Partitur und zieh dana
 - **Instrumentals:** die Struktur Abschnitt für Abschnitt aufbauen oder die Partitur einer Aufnahme spielen.
 - **Eine Melodie aufnehmen:** singen, summen oder auf einem Instrument spielen und ein paar Takte zu einem ganzen Song erweitern.
 - **MIDI-Import für Covers und Instrumentals:** MIDI-Bearbeitung mit Pianoroll und SF2.
+- **Pianorolle:** Zeichne, spiele oder nimm eine Melodie auf, bearbeite Melodie, Instrument und Akkorde als Ebenen, und lass YuE2 den Rest des Songs schreiben.
+- **Ein Stil aus einer Aufnahme:** **Stil extrahieren** hört Genre, Instrumente, Stimmung und Tempo eines Songs heraus und schreibt den Stil für dich.
 - **Style-LoRAs:** veröffentlichte nutzen oder, mit der ComfyUI-Engine, eigene aus einem Ordner voller Songs trainieren.
 - **Aufgenommene Stimmen:** eine Stimme aus deinem eigenen Gesang oder dem Sänger eines Korpus trainieren und jeden Take darin singen lassen (Docker und Windows); siehe [Aufgenommene Stimmen](#recorded-voices).
 - **Jam:** gib deinen Takes eine neue Wendung, ohne die Musik anzuhalten: Klang, Stimmung, Tempo oder Stimme ändern, kurze Durchgänge erzeugen, die Melodie und Akkorde des Songs behalten, und den behalten, der dir gefällt; siehe [Jam](#jam).
@@ -1217,6 +1219,8 @@ erstellt wird.
 - [MMS-FA](https://github.com/facebookresearch/fairseq/tree/main/examples/mms) von Meta AI (CC BY-NC 4.0) kombiniert mit
   [uroman](https://github.com/isi-nlp/uroman) von Ulf Hermjakob / USC ISI (Apache 2.0) für die mehrsprachige
   Liedtextausrichtung an der Wellenform.
+- [Discogs-EffNet](https://essentia.upf.edu/models.html) und seine Klassifikatoren von der Music Technology Group der Universitat Pompeu Fabra, um den Stil
+  einer Aufnahme herauszuhören. CC BY-NC-SA 4.0.
 - [abcjs](https://github.com/paulrosen/abcjs) von Paul Rosen und Gregory Dyke, für die Notenschrift.
   MIT, in `app/static/` eingebunden, damit es offline funktioniert.
 

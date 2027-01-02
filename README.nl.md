@@ -52,6 +52,8 @@ een verzameling muziek. Bewerk in beide gevallen de partituur en haal daarna de 
 - **Instrumentals:** bouw de structuur deel voor deel op, of speel de partituur van een opname.
 - **Een melodie opnemen:** zing, neurie of speel er een op een instrument, en werk een paar maten uit tot een heel nummer.
 - **MIDI-import voor covers en instrumentals:** MIDI bewerken met pianorol en SF2.
+- **Pianorol:** teken, speel of neem een melodie op, bewerk melodie, instrument en akkoorden als lagen, en laat YuE2 de rest van het nummer schrijven.
+- **Een stijl uit een opname:** **Stijl eruit halen** hoort het genre, de instrumenten, de sfeer en het tempo van een nummer en schrijft de stijl voor je.
 - **Stijl-LoRA's:** gebruik gepubliceerde, of train met de ComfyUI-engine je eigen uit een map met nummers.
 - **Opgenomen stemmen:** train een stem op je eigen zang of op de zanger van een corpus, en laat elke take daarin zingen (Docker en Windows); zie [Opgenomen stemmen](#recorded-voices).
 - **Jam:** geef je takes een nieuwe draai zonder de muziek te stoppen: verander de klank, sfeer, het tempo of de zanger, genereer korte rondes die de melodie en akkoorden van het nummer behouden, en houd de ronde die je bevalt; zie [Jam](#jam).
@@ -1216,6 +1218,8 @@ wordt gemaakt.
 - [MMS-FA](https://github.com/facebookresearch/fairseq/tree/main/examples/mms) van Meta AI (CC BY-NC 4.0) gecombineerd met
   [uroman](https://github.com/isi-nlp/uroman) van Ulf Hermjakob / USC ISI (Apache 2.0) voor meertalige
   songtekstuitlijning op de golfvorm.
+- [Discogs-EffNet](https://essentia.upf.edu/models.html) en de bijbehorende classificatiemodellen, van de Music Technology Group van de Universitat Pompeu Fabra,
+  om de stijl van een opname te horen. CC BY-NC-SA 4.0.
 - [abcjs](https://github.com/paulrosen/abcjs) van Paul Rosen en Gregory Dyke, voor notenbalknotatie.
   MIT, meegeleverd in `app/static/` zodat het offline werkt.
 

@@ -39,6 +39,29 @@ cannot creep back in.
 
 ## Unreleased
 
+- **The piano roll works in layers.** Choose **All, Vocal, Ins, Harmony** or **Chords**: in one layer only its notes are selected, and the rest is faded. A layer can be hidden or muted, and **Move to…** puts notes in another one. [The Piano Roll](app/static/guide.md#the-piano-roll)
+- **Chords are notes you can work with.** They are drawn behind the tune, and a phrase you copy takes its chords along. In the Chords layer each one is moved, copied or deleted whole.
+- **Play a tune into the piano roll.** **Keyboard** turns the computer keyboard into a piano, and **Record** writes down what you play, after a bar of clicks, for the singer, an instrument or the harmony. [Playing a tune in](app/static/guide.md#playing-a-tune-in)
+- **Have YuE2 write the rest of a score.** **Continue** keeps everything before the playhead and writes on from there, to finish a tune you started or to make a finished song longer. [Letting YuE2 write the rest](app/static/guide.md#letting-yue2-write-the-rest)
+- **A tune of your own is rendered as it is.** Draw or record one in an empty piano roll, press **Done**, then **Render this score**. Before, the only large button wrote a new plan over it.
+- **Quicker editing in the piano roll.** Each click draws a note, as long as the last one you stretched; every second click used to do nothing. Right-click deletes a note, Shift+Up/Down moves the selection a semitone and Ctrl+Up/Down an octave, and several notes can be lengthened at once.
+- **Chords, sections and words are typed where they stand.** Right-click or double-click along the top of the piano roll and type. A click or a drag there now moves the playhead, where it used to open a box.
+- **A section you paste keeps its name.** Pasted at the end of the song, its words are added to the lyrics too, so that it is sung.
+- **Words in time with the singing.** While a take plays along with the piano roll, its words are shown as they are sung. **Match Lyrics** also places them better, in songs whose lines start before the bar, and where the score had been lined up with the take a bar out.
+- **The piano roll has one button, at the top of the editor,** on every page, and **Done** is back to close it. Its sounds are fetched the first time you use them: a new install played plain tones.
+- **Notes stay as you wrote them.** A sharp or flat could change a note of the same letter in another octave when the score was saved. The sus2 and CM7 chords now sound right, and Undo no longer scrolls the view away.
+- **Taking a part out leaves nothing behind.** **Compact Gaps** could leave a section's name on the bar after it, and that bar was then sung twice. Deleting the end of a song now takes its chords and section names with it.
+- **Extract style.** For a cover, or an instrumental from a recording, it listens and fills the Style box: the kind of music, who sings, the instruments, the mood and the tempo. It runs on your own PC, with a small model (25 MB) fetched the first time. [Extracting the style](app/static/guide.md#extracting-the-style)
+- **Sounds, under the Style box,** offers the instruments, genres and textures that Jam has, each as strong as you like. Both now have ways of playing as well, such as arpeggios and palm-muted riffs, more electronic instruments, and the instruments in groups that open and shut.
+- **Jam: a pass is sung in the Seed's octave.** It often came out an octave lower.
+- **Jam: a roll plays the tune you hear in the Seed.** If you had edited the Seed's score without rendering it, a roll used the edit, and its words could fall in quite different places.
+- **Jam knows how strong a sound already is.** A Seed whose style says "prominent harp" opens with Harp at Prominent, not a part of that name.
+- **Move about in a song while it is still being made.** Click or drag anywhere in the part that is there. Its length is shown as an estimate until it is finished.
+- **A length cap you type is kept** for covers, and for takes rendered again, Variations and Try more. It rose to fit the score.
+- **Keep this seed stays as you set it.** Opening a take ticked it and a new one unticked it, whatever you had chosen.
+- **The Instrumental page no longer shows the cover's recording,** with buttons that did nothing.
+- **A score with words under its notes no longer shows too many bars** on the take panel.
+- **Safari:** Render in Try more and Variations works on the first press after typing in the box beside it.
 - **Say once what your singer looks like.** **Details,** under the singer's picture in Guided and in the Storyboard, sets their hair, facial hair, glasses, clothes and anything else, and the scenes and shots of the video keep to it. Choose from the lists or write your own, or press **Fill in from the picture** to have Gemma do it. Before, a man could have a beard in one scene and none in the next. [Choosing the singer](app/static/guide.md#choosing-the-singer)
 - **Choose the singer's mood:** happy, sad, angry, neutral, excited or chilled, for the whole video or for a single shot. Two singers can each have their own, also when they sing together. A finished video's shot can be given another mood without making the rest again. [Changing a shot](app/static/guide.md#changing-a-shot)
 - **Singers are no longer given glasses or a hat they do not have.** It happened in looks that dress the singer, such as the decades.

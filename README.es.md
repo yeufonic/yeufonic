@@ -52,6 +52,8 @@ una colección de música. En ambos casos edita la partitura y después separa l
 - **Instrumentales:** construye la estructura sección a sección o toca la partitura de una grabación.
 - **Graba una melodía:** cántala, tararéala o tócala con un instrumento, y desarrolla unos pocos compases en una canción entera.
 - **Importación MIDI para versiones e instrumentales:** edición MIDI con piano roll y SF2.
+- **Piano roll:** dibuja, toca o graba una melodía, edita la melodía, el instrumento y los acordes por capas, y deja que YuE2 escriba el resto de la canción.
+- **Un estilo a partir de una grabación:** **Extraer el estilo** oye el género, los instrumentos, el ambiente y el tempo de una canción y escribe el estilo por ti.
 - **LoRAs de estilo:** usa los publicados o, con el motor ComfyUI, entrena los tuyos a partir de una carpeta de canciones.
 - **Voces grabadas:** entrena una voz a partir de tu propio canto o del cantante de un corpus, y haz que cualquier toma se cante con ella (Docker y Windows); consulta [Voces grabadas](#recorded-voices).
 - **Jam:** dale otra vuelta a tus tomas sin parar la música: cambia el sonido, el ambiente, el tempo o el cantante, lanza pasadas cortas que conservan la melodía y los acordes de la canción, y quédate con la que te guste; consulta [Jam](#jam).
@@ -1217,6 +1219,8 @@ prepara una versión.
 - [MMS-FA](https://github.com/facebookresearch/fairseq/tree/main/examples/mms) de Meta AI (CC BY-NC 4.0) combinado con
   [uroman](https://github.com/isi-nlp/uroman) de Ulf Hermjakob / USC ISI (Apache 2.0) para la alineación multilingüe
   de letras con la forma de onda.
+- [Discogs-EffNet](https://essentia.upf.edu/models.html) y sus clasificadores, del Music Technology Group de la Universitat Pompeu Fabra, para oír el estilo
+  de una grabación. CC BY-NC-SA 4.0.
 - [abcjs](https://github.com/paulrosen/abcjs) de Paul Rosen y Gregory Dyke, para la notación en pentagrama.
   MIT, incluido en `app/static/` para que funcione sin conexión.
 

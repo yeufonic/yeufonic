@@ -202,6 +202,8 @@ work less well, and section markers such as `[Verse]` belong in the lyrics, not 
 The **Vocal** chips below write into the style for you: female, male or duet, and a character such
 as breathy or raspy. They are a shortcut for typing, and you can edit the result by hand.
 
+**Sounds**, under the box, offers instruments, ways of playing, genres, production and rhythm. Click one to add it to the style, or click it again to take it out, and use its four bars to say how strongly you want it, from Subtle to Lead. The instruments are in groups such as Synths, Strings and Brass: click a group to open it. What you type in the box shows there as well. To get a style from a recording, see [Extracting the style](#extracting-the-style).
+
 ### Drafting the lyrics {#drafting-the-lyrics}
 
 **The structure.** Above the lyrics box, while it holds no words, a song has a **structure** to build, as an
@@ -607,9 +609,9 @@ without playing, for anyone who would rather have it ready first.
 
 ### The Piano Roll {#the-piano-roll}
 
-Click **Piano Roll** in the score window to open the visual MIDI editor. Rather than editing raw ABC letters, you can see and shape the melody directly on an interactive pitch and time grid.
+Press **Piano roll**, at the top of the editor, to see and shape the melody on a grid of pitch and time instead of editing ABC letters. **Done** closes it.
 
-The editor displays the score's voices together — **Vocal** (the lead singing melody in sky blue), **Ins** (the instrumental accompaniment in warm amber) and, once you write in it, **Harmony** (in green). Every voice is always fully active, visible, selectable, and editable. The **Draw** buttons at the top left choose which voice new notes will be assigned to when you click to add notes.
+The score is shown in layers: **Vocal** (the tune that is sung, sky blue), **Ins** (the instrument, amber), **Harmony** (green) and **Chords** (faint, behind the tune). **Layer**, at the top left, chooses what you work on. In **All** you can select and edit everything, and a new note joins the layer of the note you last clicked. In any other, only that layer can be selected, new notes go into it and the rest is faded. The eye beside a layer hides it, and the speaker mutes it. Choosing a layer never changes a note: **Move to…** puts the selected notes into another one.
 
 The **Vocal** lane is one sung line: a render sings its melody, so notes stacked there (a harmony written over the tune) are not sung, and the roll says so beside the key and tempo. A stacked note takes no word of its own, and the words after it stay in place. For a harmony, write it in the **Harmony** lane, or ask for one in the style (for example "vocal harmonies" or "backing vocals").
 
@@ -617,23 +619,41 @@ The **Harmony** lane (green) holds harmony you write yourself, on just the words
 
 #### Editing notes {#editing-notes}
 
-- **Add a note:** Click any empty cell on the grid to create a note at that pitch and time. The note auditions immediately so you can hear its tone.
-- **Select notes:** Click a note to select it. Hold <kbd>Shift</kbd> or <kbd>Ctrl</kbd>/<kbd>Cmd</kbd> while clicking to select multiple notes across both vocal and instrumental parts. Click and drag a **marquee selection box** over empty grid space to select any phrase or passage across all voices. Press <kbd>Ctrl</kbd>+<kbd>A</kbd> (<kbd>Cmd</kbd>+<kbd>A</kbd> on macOS) or click **Select All** to select all notes across the entire score. To select all notes from the playhead cursor to the end of the song, press <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>A</kbd> or <kbd>Alt</kbd>+<kbd>A</kbd> (or click **From Cursor ▶** in the toolbar).
-- **Move notes:** Drag any selected note to shift its timing earlier or later, or drag vertically to transpose its pitch. When multiple notes are selected — whether vocal, instrumental, or a combination of both — they all move together in lockstep, preserving their relative timing, melodies, and lyrics.
-- **Resize and duration:** Drag the right-hand edge of a note to lengthen or shorten its duration. The **Snap** selector (1/16, 1/8, or 1/4 note) constrains movement and resizing to clean musical divisions.
-- **Delete notes:** Double-click any note to delete it, or select one or more notes and press <kbd>Delete</kbd> or <kbd>Backspace</kbd>.
-- **Copy, cut, paste and repeat:** Select some notes, which turn white, and press <kbd>Ctrl</kbd>+<kbd>C</kbd> (<kbd>Cmd</kbd>+<kbd>C</kbd>) or **Copy**. <kbd>Ctrl</kbd>+<kbd>X</kbd> cuts them instead. <kbd>Ctrl</kbd>+<kbd>V</kbd> or **Paste** puts them in from the bar the playhead is in, over what was there, and <kbd>Ctrl</kbd>+<kbd>D</kbd> repeats them straight after themselves. Their words go with them; chords do not.
+- **Add a note:** Click an empty place on the grid. The note sounds as you place it, and is as long as the last note you made longer or shorter, or one step of **Snap**.
+- **Select notes:** Click a note, or hold <kbd>Shift</kbd> or <kbd>Ctrl</kbd>/<kbd>Cmd</kbd> and click several. Drag a box over empty grid space to select a passage. <kbd>Ctrl</kbd>+<kbd>A</kbd> (<kbd>Cmd</kbd>+<kbd>A</kbd> on macOS) or **Select All** selects everything in the layer you are working on, or the whole score in **All**. <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>A</kbd>, <kbd>Alt</kbd>+<kbd>A</kbd> or **From Cursor ▶** selects from the playhead to the end.
+- **Move notes:** Drag a selected note sideways to change when it sounds, or up and down to change its pitch. Everything selected moves with it, words included. <kbd>Shift</kbd>+<kbd>↑</kbd>/<kbd>↓</kbd> moves the selected notes a semitone, and <kbd>Ctrl</kbd>+<kbd>↑</kbd>/<kbd>↓</kbd> (<kbd>Cmd</kbd> on macOS) an octave.
+- **Resize and duration:** Drag the right-hand edge of a note. With several selected, all of them get longer or shorter by the same amount. **Snap** (1/32, 1/16, 1/8 or 1/4 note) is the step that notes move and stretch by.
+- **Delete notes:** Right-click or double-click a note. To delete several, select them and press <kbd>Delete</kbd> or <kbd>Backspace</kbd>. When you delete the end of a song in **All**, the chords and section names over the bars left empty go too.
+- **Copy, cut, paste and repeat:** Select some notes, which turn white, and press <kbd>Ctrl</kbd>+<kbd>C</kbd> (<kbd>Cmd</kbd>+<kbd>C</kbd>) or **Copy**. <kbd>Ctrl</kbd>+<kbd>X</kbd> cuts them instead. <kbd>Ctrl</kbd>+<kbd>V</kbd> or **Paste** puts them in from the bar the playhead is in, over what was there, and <kbd>Ctrl</kbd>+<kbd>D</kbd> repeats them straight after themselves. Their words go with them, and in **All** their chords too. A whole section keeps its name where you paste it. Pasted at the end of the song, its words are added to the end of the lyrics as well.
 - **Undo and redo:** Every note edit, move, resize, addition, and deletion is recorded in the history stack. Press <kbd>Ctrl</kbd>+<kbd>Z</kbd> (<kbd>Cmd</kbd>+<kbd>Z</kbd>) to undo, and <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Z</kbd> or <kbd>Ctrl</kbd>+<kbd>Y</kbd> to redo.
 - **Audition keys:** Click any key on the left-hand piano keyboard to hear its pitch.
 - **Maximize:** Click **Maximize** in the top toolbar to expand the piano roll to the full width of your browser window.
 
 #### Timeline, sections, and chords {#timeline-sections-and-chords}
 
-Along the top ruler, the timeline displays measure numbers and section boundaries:
-- **Rename sections:** Click any section marker badge (`intro`, `verse`, `chorus`, etc.) to edit its name or reassign it.
-- **Edit chords:** Directly below the bar ruler, the chord track displays the song's harmonic progression. Click an existing chord badge to rename it (for example, change `C` to `Am7` or `G/B`), or click an empty bar slot to place a new chord.
+Along the top are the bar numbers with the sections, and under them the chords. Click or drag in either row to move the playhead.
+- **Name a section:** Right-click or double-click in the row of bar numbers, type its name (`intro`, `verse`, `chorus` and so on) and press <kbd>Enter</kbd>.
+- **Add or change a chord:** Right-click or double-click in the row of chords and type its name, for example `Am7` or `G/B`. <kbd>Enter</kbd> keeps it, <kbd>Tab</kbd> goes on to the next chord and <kbd>Escape</kbd> leaves it as it was.
+- **Move a chord:** Choose **Chords** as the layer. Each chord is then selected, dragged, copied and deleted whole.
 - **Harmonize empty bars (Fill Gaps):** Click **Fill Gaps** in the toolbar to populate empty bars in the instrumental accompaniment track with musical notes generated from the chord progression.
 - **Remove empty bars (Compact Gaps):** Click **Compact Gaps** to remove silent empty bars across both voices, shifting subsequent notes and chords left to eliminate unwanted gaps in the arrangement.
+
+#### Playing a tune in {#playing-a-tune-in}
+
+- **A piano on the computer keyboard:** Press **Keyboard**. The middle row of letters plays the white keys, the row above it the black ones, and <kbd>Z</kbd> and <kbd>X</kbd> go down and up an octave. The letters are shown on the piano at the left. Press **Keyboard** again to get the shortcuts back.
+- **Record:** Press the record button beside **Play**. After a bar of clicks, what you play is written from the playhead on, to the nearest step of **Snap**. The button names the layer it goes into: **● Record Vocal** is for the tune that is sung, **● Record Ins** for an instrument. It takes the place of what that layer had there, and one Undo takes it back.
+
+#### Starting from your own tune {#starting-from-your-own-tune}
+
+Open the piano roll in a new song or instrumental that has no score yet, and draw or record a tune. Press **Done**, then **Render this score**: the take keeps your tune, and a song sings your words to it. In a song, leave a bar or two before the singing, as YuE2 often hums or drops the first words of a song that sings on its first beat.
+
+#### Letting YuE2 write the rest {#letting-yue2-write-the-rest}
+
+**Continue** keeps everything before the bar the playhead is in, note for note, and has YuE2 write the rest of the score, to the end of your lyrics or of an instrumental's structure. Click along the top to choose the bar. Press it again for another version, or Undo to take it back. You hear the result once you render the score.
+
+- **To finish a tune you started:** write all the lyrics first, with their section tags, so that it knows what is still to come.
+- **To make a finished song longer:** add the new sections to its lyrics, delete the instrumental ending if it has one, and press **Continue**.
+- **Listen to the new part:** its words do not always come out clearly. If they do not, try another version.
 
 #### Lyrics and karaoke tracking {#lyrics-and-karaoke-tracking}
 
@@ -644,9 +664,10 @@ At the bottom of the piano roll, a dedicated lyrics track aligns each syllable w
 - **Match to Take:** Puts each word on the note the rendered take actually sings it on, using the take's own beats and piecewise beat anchors across long interludes. The first time, the take's vocal is separated and heard, which can take a few minutes (the work pill shows progress); after that it is quick. Notes sung to ad-libs or skipped/improvised stretches are left blank rather than scattered with stray words. It needs a take with audio in a language Whisper hears.
 - **Match to Melody:** Phrase-aware melodic alignment that distributes lyrics across the vocal notes without using audio timing, respecting musical breath pauses and rests so lines stay in their intended phrases and multi-syllable words split cleanly across notes.
 - **Parenthesized backing vocals and echoes:** Phrases in parentheses that are sung on transcribed vocal notes appear in parentheses on the piano roll so you can see and edit them; spoken parenthesized lines over rests are left off.
-- **Editing syllables:** Click any lyric tag (or select a vocal note and press <kbd>L</kbd>) to edit its text. If you enter space- or hyphen-separated syllables (for instance, `Hel- lo world`), they automatically flow across consecutive vocal notes.
+- **Editing syllables:** Click a word in the strip (or select a sung note and press <kbd>L</kbd>) and type. <kbd>Tab</kbd> goes on to the next note. Several words, or syllables with hyphens (`Hel- lo world`), fill the notes after it too.
 - **Hover highlighting:** Hovering over a lyric tag highlights the corresponding note on the piano roll grid, and hovering a vocal note highlights its lyric tag below.
 - **Karaoke dancing ball:** During playback, an animated dancing ball arcs across each note as it is sung, and the active syllable and grid note illuminate in real time.
+- **Words as they are sung:** While you play **With the take**, the strip shows each word when it is heard in the take, with the one being sung lit. The first time, the take is listened to, as for **Match to Take**. Stop, and the notes' own words are back.
 
 #### Playback and harmony accompaniment {#playback-and-harmony-accompaniment}
 
@@ -657,6 +678,7 @@ Press <kbd>Space</kbd> or click **▶ Play** to start playback from the playhead
 - **Stepping measures:** Press <kbd>Left Arrow</kbd> and <kbd>Right Arrow</kbd> to step backward and forward bar by bar, or press <kbd>Home</kbd> to jump straight back to the beginning.
 - **Play with:** the drop-down beside **Chords** plays audio along with the roll from the cursor. **With the take** plays the take itself; **With the recording** plays the recording a cover or instrumental was made from, following its own beats (including empty intros, meter changes, and interludes) so a played tempo stays in step. Useful for checking timing or learning a song you do not know.
 - **Split L/R:** beside the **Play with** drop-down, toggles split stereo playback whenever playing **With the take** or **With the recording**. When enabled, the piano roll's MIDI notes, click track, and chords are panned to the left channel and the take or recording audio is panned to the right channel, making it easy to hear how the notation and lyrics line up against the singing. It can be toggled live during playback and stays centered in **Roll only** mode.
+- **Roll sound:** the menu at the top chooses the instrument the piano roll plays with. The first time you use one, its sounds are fetched (under 10 MB) and kept.
 
 #### Keyboard shortcuts {#keyboard-shortcuts}
 
@@ -669,12 +691,15 @@ Press <kbd>Space</kbd> or click **▶ Play** to start playback from the playhead
 | <kbd>C</kbd> or <kbd>M</kbd> | Toggle audible click track (metronome) on / off |
 | <kbd>H</kbd> | Toggle chord harmony accompaniment on / off |
 | <kbd>Delete</kbd> / <kbd>Backspace</kbd> | Delete selected note(s) |
+| Right-click | Delete the note under the pointer |
+| <kbd>Shift</kbd>+<kbd>↑</kbd> / <kbd>↓</kbd> | Move the selected notes up or down a semitone |
+| <kbd>Ctrl</kbd>+<kbd>↑</kbd> / <kbd>↓</kbd> | Move the selected notes up or down an octave |
 | <kbd>Ctrl</kbd>+<kbd>C</kbd> / <kbd>Ctrl</kbd>+<kbd>X</kbd> / <kbd>Ctrl</kbd>+<kbd>V</kbd> | Copy, cut or paste the selected notes |
 | <kbd>Ctrl</kbd>+<kbd>D</kbd> | Repeat the selected notes straight after themselves |
 | <kbd>Ctrl</kbd>+<kbd>Z</kbd> / <kbd>Cmd</kbd>+<kbd>Z</kbd> | Undo last edit |
 | <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Z</kbd> / <kbd>Ctrl</kbd>+<kbd>Y</kbd> | Redo edit |
-| <kbd>Ctrl</kbd>+<kbd>A</kbd> / <kbd>Cmd</kbd>+<kbd>A</kbd> | Select all notes across both voices |
-| <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>A</kbd> / <kbd>Alt</kbd>+<kbd>A</kbd> | Select all notes from playhead cursor to end across both voices |
+| <kbd>Ctrl</kbd>+<kbd>A</kbd> / <kbd>Cmd</kbd>+<kbd>A</kbd> | Select everything in the layer |
+| <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>A</kbd> / <kbd>Alt</kbd>+<kbd>A</kbd> | Select everything in the layer from the playhead on |
 | <kbd>+</kbd> or <kbd>=</kbd> | Zoom in timeline horizontal scale |
 | <kbd>-</kbd> or <kbd>_</kbd> | Zoom out timeline horizontal scale |
 | <kbd>0</kbd> | Scroll to notes (Fit view) |
@@ -787,7 +812,7 @@ liked can be nudged one setting at a time.
 In the editor's menus, hovering an interpretation shows what it does.
 
 Tick **keep this seed** to keep the same seed across renders; leave it off and each render rolls a
-new one.
+new one. Once you have ticked or cleared it, it stays that way for every take you open or start.
 
 A render uses what the editor shows: its style, style LoRA and strengths, length cap, mode,
 interpretation and seed, even when rendering a take's own score again.
@@ -1122,6 +1147,15 @@ hundreds of times, cut back to eight.
 
 **Spoken lines come in brackets.** Whisper writes down speech as readily as singing, so a spoken introduction or talk in a music video can land in a cover's lyrics. A heard line with no sung note in the transcribed score near it is put in brackets, and bracketed words are not matched to notes. Check them: delete a line that was spoken, or take the brackets off one that was sung.
 
+### Extracting the style {#extracting-the-style}
+
+**Extract style**, beside **Extract lyrics**, listens to the recording and writes its style in the Style box: the kind of music, who sings, the instruments, the mood and the tempo. It works for a cover and for an instrumental made from a recording.
+
+- It listens on your own PC. The first time, it fetches a small model (25 MB).
+- It leaves out what it is not sure of, and it can be wrong, so read it and change what you like. **Write style** can turn it into a fuller description.
+- It asks before it replaces a style you typed.
+- To use the style for a new song, press **Song** at the top of the editor: it stays in the box.
+
 ---
 
 ## Instrumentals {#instrumentals}
@@ -1217,12 +1251,12 @@ same take again brings back where you left off. **New Jam** goes back to the See
   to add or remove it, or type your own in the search box. Drag the four bars on a Part to say how much it counts,
   from Subtle to Lead. **Choose a style…** takes the Parts from a style you saved in the editor or a
   built-in one. The **Style LoRA** picker is the editor's, with its Sound and Score strengths, and a LoRA trained
-  from a corpus shows the songs it learned: click one for that song's sound. Neither changes the tempo: a pass keeps the Seed's.
+  from a corpus shows the songs it learned: click one for that song's sound. Neither changes the tempo: a pass keeps the Seed's. The instruments are in groups such as Synths, Strings and Brass: click one to open it.
 - **Vibe** is the pad from Dark to Bright and Calm to Energetic. The further the dot is from the middle, the more
   it adds words for mood, dynamics and delivery to the style, the more it adds things to avoid, and the more firmly
   the model is held to them.
 - **Tempo**, in beats per minute, from 40 to 240. A Jam starts at the Seed's tempo.
-- **Vocals**: Instrumental, Female, Male, or one of your recorded voices, with up to three tone words plus a **Custom** vocal timbre dropdown (48 timbres, defaulting to **None** and remembered, placed at the start of the compiled style), and a **Lyrics** button right beside them. Choosing **Female** or **Male** on a locked score automatically shifts the `V: Vocal` line by whole octaves into that voice's register (preserving chords, accompaniment, and lyric alignment, while leaving explicit `[male]`/`[female]` lyric cues in charge). Clicking **Lyrics** opens the full lyrics editor popup (with section tags, word count, and **Reset to Seed**) so you can manually tweak words for the next roll without leaving Jam or changing the Seed in your library. Small line or word edits that fit the existing cadence keep the melody on **Roll**, while wholesale rewrites can produce garbled vocals on a locked **Roll** and may need **Plan & Roll** (which writes a wider melodic variant of the Seed; or start a new take in the main editor instead). Each pass keeps its own lyrics: clicking or playing a card in Roll History restores that pass's lyrics, and **Full Song** uses the lyrics of the pass you promote. You can also click **Lyrics** on an instrumental Seed to type words, pick a voice, and roll a vocal pass. When a recorded voice is chosen, **Voice settings** right below *Tone:* opens all thirteen voice settings (including **Tail gate**, **Voicing**, and **Pitch floor**) for the Jam, with **Reset to defaults** on the same header row.
+- **Vocals**: Instrumental, Female, Male, or one of your recorded voices, with up to three tone words plus a **Custom** vocal timbre dropdown (48 timbres, defaulting to **None** and remembered, placed at the start of the compiled style), and a **Lyrics** button right beside them. The Seed's own singer is sung in the Seed's octave. With the other voice, the sung tune moves by whole octaves if it lies outside that voice's range (the chords, the accompaniment and the words stay in place, and `[male]`/`[female]` cues in the lyrics stay in charge). Clicking **Lyrics** opens the full lyrics editor popup (with section tags, word count, and **Reset to Seed**) so you can manually tweak words for the next roll without leaving Jam or changing the Seed in your library. Small line or word edits that fit the existing cadence keep the melody on **Roll**, while wholesale rewrites can produce garbled vocals on a locked **Roll** and may need **Plan & Roll** (which writes a wider melodic variant of the Seed; or start a new take in the main editor instead). Each pass keeps its own lyrics: clicking or playing a card in Roll History restores that pass's lyrics, and **Full Song** uses the lyrics of the pass you promote. You can also click **Lyrics** on an instrumental Seed to type words, pick a voice, and roll a vocal pass. When a recorded voice is chosen, **Voice settings** right below *Tone:* opens all thirteen voice settings (including **Tail gate**, **Voicing**, and **Pitch floor**) for the Jam, with **Reset to defaults** on the same header row.
 - **Feel** (collapsible) fine-tunes what the pad leaves loose. **Key** moves the melody and chords to another key; **Start at** has a short pass play from a section, such as the chorus, rather than the top; **Performance** and **Style grip** replace the pad's choice of how loosely the music is played and how firmly it follows the style; **Polish** defaults to *Polished (32 steps)* (with *Draft (24 steps)* optional for quicker sketches); **Chords** sets how adventurous a new plan's chords are, for Plan & Roll. **Same seed** (on by default) makes the next pass with its base's seed, so what you hear differs only by what you changed. **Reset to defaults** puts the whole card back. You can also drag the vertical dividers between Jam's three panels to widen or narrow them (double-click to reset).
 
 Under the controls, **Compiled style** shows the style a roll will send, and what it avoids.
@@ -1230,7 +1264,7 @@ Under the controls, **Compiled style** shows the style a roll will send, and wha
 **Rolling.** **Roll** makes the next pass. It keeps the melody and chords of the pass it builds on and renders them
 with your settings, so it is the same song with another sound. A pass is a short excerpt: how long is
 **Length of a Jam pass** in Settings, under Audio, Takes & Stems. The pass playing keeps looping in the bottom player while the next one
-is made, and switches over when the new one is ready. The count on **Roll** says how many things you have changed.
+is made, and switches over when the new one is ready. The count on **Roll** says how many things you have changed. It plays the tune you hear in the Seed: an edit to the Seed's score that you have not rendered is left out.
 
 **Plan & Roll** writes a new plan from the Seed's words first: new chords, a new groove, a new structure. Use it when
 the change is more than the sound, such as another genre or another feel. It takes longer than **Roll** and can
@@ -2216,7 +2250,7 @@ still rendering). The takes stack in one window on a shared position:
 
 The player bar stays visible at the bottom of the screen across the library, playlists, the editor and Jam — opening or closing the editor or Jam never stops playback. Click or drag the waveform to seek. Previous and next step through the cards in the order shown (or through Roll History passes while Jam is open).
 
-**Play while rendering.** A new song, or a Jam pass, starts to play while the rest of it is still being made, so you can stop one you do not like without waiting for it. If something else is playing it goes on, and the new song waits with **Play** on its card. Its length shows, and you can move about in it, once it is finished. Turn it off in **Settings**, under **Audio, Takes & Stems**. A recorded voice and vocal harmony are added at the end, so you hear them once the song is finished.
+**Play while rendering.** A new song, or a Jam pass, starts to play while the rest of it is still being made, so you can stop one you do not like without waiting for it. If something else is playing it goes on, and the new song waits with **Play** on its card. You can move about in the part that is already there, and its length is an estimate (~) until it is finished. Turn it off in **Settings**, under **Audio, Takes & Stems**. A recorded voice and vocal harmony are added at the end, so you hear them once the song is finished.
 
 **Jump to what is playing.** Clicking the title link at the bottom left always takes you straight to the currently playing take in its space (closing Jam or the editor if open) — or re-opens the Jam page where it was created when a Jam pass is playing. While audio is playing, the link pulses gently to indicate it is clickable.
 
