@@ -37,7 +37,7 @@ Release notes live in two places and neither is a file in this repository: this 
 history, and each GitHub release holds its published notes. `RELEASE-NOTES-*.md` is ignored so it
 cannot creep back in.
 
-## Unreleased
+## 0.1.4 (2027-01-02)
 
 - **The piano roll works in layers.** Choose **All, Vocal, Ins, Harmony** or **Chords**: in one layer only its notes are selected, and the rest is faded. A layer can be hidden or muted, and **Move to…** puts notes in another one. [The Piano Roll](app/static/guide.md#the-piano-roll)
 - **Chords are notes you can work with.** They are drawn behind the tune, and a phrase you copy takes its chords along. In the Chords layer each one is moved, copied or deleted whole.
