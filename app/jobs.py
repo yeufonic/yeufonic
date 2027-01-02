@@ -3095,7 +3095,10 @@ async def align_lyrics(vocal: Path, lyrics_text: str, on_progress=None, stop_eve
             raise
         except Exception as exc:  # noqa: BLE001
             log.warning("Forced alignment of '%s' on the GPU failed, using the CPU: %s", vocal.name, exc)
-    return await asyncio.to_thread(forced_align.align_vocal_audio, vocal, lyrics_text, on_progress, stop_event)
+    started = time.time()
+    result = await asyncio.to_thread(forced_align.align_vocal_audio, vocal, lyrics_text, on_progress, stop_event)
+    log.info("Force-aligned '%s' on the CPU in %.1fs", vocal.name, time.time() - started)
+    return result
 
 
 def _gpu_separation_progress(rec: dict) -> tuple[float, str] | None:
@@ -3128,7 +3131,10 @@ async def separate_stems(src: Path, dest_dir: Path, model: str, wanted: list[str
             log.warning("Separating on the GPU failed, using the CPU: %s", exc)
             if on_progress:
                 on_progress(0.02, "Using the CPU")
-    return await stems.separate(src, dest_dir, model, wanted, fmt, on_progress, work_root=work_root)
+    started = time.time()
+    done = await stems.separate(src, dest_dir, model, wanted, fmt, on_progress, work_root=work_root)
+    log.info("Separated '%s' on the CPU in %.1fs (%s)", src.name, time.time() - started, model)
+    return done
 
 
 async def _separate_on_engine(src: Path, dest_dir: Path, model: str, wanted: list[str], fmt: str,
@@ -3157,7 +3163,8 @@ async def _separate_on_engine(src: Path, dest_dir: Path, model: str, wanted: lis
         engine_model = model if stems.is_roformer_model(model) else spec.get("demucs", model)
         graph = {"1": {"class_type": "LoadAudio", "inputs": {"audio": name}},
                  "2": {"class_type": "Yue2Separate",
-                       "inputs": {"audio": ["1", 0], "model": engine_model, "shifts": 1, "overlap": 0.25}}}
+                       "inputs": {"audio": ["1", 0], "model": engine_model, "shifts": 1, "overlap": 0.25,
+                                  "only": ",".join(stems.sources_for(engine_model, keep) or [])}}}
         saves = {}
         for index, stem in enumerate(keep):
             node = str(3 + index)

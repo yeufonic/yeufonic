@@ -17,6 +17,7 @@ import os
 import re
 import shutil
 import subprocess
+import sys
 import tempfile
 import threading
 import time
@@ -108,6 +109,17 @@ DEFAULT_MODEL = {
 
 # What demucs calls a stem, where it is not what the app calls it.
 RENAMED = {"no_vocals": "instruments"}
+
+# The bag with a model of its own for each source: the others need not run when theirs is not asked for.
+ONE_EACH = {"htdemucs_ft": ("drums", "bass", "other", "vocals")}
+
+
+def sources_for(demucs_model: str, wanted: list[str]) -> list[str] | None:
+    """The sources a bag's models have to make for the stems wanted, or None when that is all of them."""
+    sources = ONE_EACH.get(demucs_model, ())
+    needed = {source for stem in wanted for source in ([s for s in sources if s != "vocals"] if stem == "instruments" else [stem])}
+    some = [source for source in sources if source in needed]
+    return some if some and len(some) < len(sources) else None
 
 FORMATS = ["wav", "flac", "mp3"]
 
@@ -307,8 +319,10 @@ async def _run_demucs_cli(
     report: Callable[[float, str], None],
     frac_start: float = 0.05,
     frac_end: float = 0.95,
+    only: list[str] | None = None,
 ) -> dict[str, Path]:
-    cmd = ["demucs", "-n", demucs_model, "-o", str(work), "--filename", "{stem}.{ext}", *FORMAT_FLAGS[fmt]]
+    program = [sys.executable, str(Path(__file__).with_name("demucs_some.py")), ",".join(only)] if only else ["demucs"]
+    cmd = [*program, "-n", demucs_model, "-o", str(work), "--filename", "{stem}.{ext}", *FORMAT_FLAGS[fmt]]
     if two_stems:
         cmd += ["--two-stems", two_stems]
     if DEFAULT_JOBS > 0:
@@ -510,8 +524,10 @@ async def separate(
 
     try:
         report(0.02, "Loading the model")
+        demucs_model = spec.get("demucs", model)
+        only = sources_for(demucs_model, keep)
         named = await _run_demucs_cli(
-            src, work, spec.get("demucs", model), fmt, passes, spec.get("two_stems"), report
+            src, work, demucs_model, fmt, len(only) if only else passes, spec.get("two_stems"), report, only=only
         )
         produced = {name: path for name, path in named.items() if name in available}
         if not produced:

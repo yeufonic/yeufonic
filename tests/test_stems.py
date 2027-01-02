@@ -1,3 +1,5 @@
+import pytest
+
 from app.stems import Progress
 
 
@@ -71,6 +73,7 @@ echo "100%|"
 """)
     script.chmod(script.stat().st_mode | stat.S_IEXEC)
     monkeypatch.setenv("PATH", f"{bin_dir}{os.pathsep}{os.environ['PATH']}")
+    monkeypatch.setattr("sys.executable", str(script))            # demucs_some.py is run by Python itself
     monkeypatch.setenv("DEMUCS_ARGS", str(tmp_path / "args.txt"))
     return tmp_path / "args.txt"
 
@@ -102,6 +105,72 @@ def test_vocals_and_instruments_is_demucs_two_stem_split(tmp_path, monkeypatch):
     asyncio.run(stems.separate(src, tmp_path / "four", "htdemucs", ["drums"], "wav", work_root=tmp_path / "work"))
     asked = args.read_text().split()
     assert "--two-stems" not in asked and asked[asked.index("-n") + 1] == "htdemucs"
+
+
+def test_only_the_models_wanted_are_run(tmp_path, monkeypatch):
+    """htdemucs_ft is four models, one for each source: asked for the vocal alone, one of them is run and not all four."""
+    import asyncio
+
+    from app import stems
+
+    args = fake_demucs(tmp_path, monkeypatch)
+    src = tmp_path / "clip.flac"
+    src.write_bytes(b"x")
+
+    def asked_for(model, wanted):
+        got = asyncio.run(stems.separate(src, tmp_path / "out", model, wanted, "flac", work_root=tmp_path / "work"))
+        assert sorted(got["stems"]) == sorted(wanted)
+        asked = args.read_text().split()
+        return asked[1] if asked[0].endswith("demucs_some.py") else None
+
+    assert asked_for("htdemucs_ft_2s", ["vocals"]) == "vocals"
+    assert asked_for("htdemucs_ft_2s", ["instruments"]) == "drums,bass,other"
+    assert asked_for("htdemucs_ft", ["vocals", "drums"]) == "drums,vocals"
+    assert asked_for("htdemucs_ft_2s", ["vocals", "instruments"]) is None
+    assert asked_for("htdemucs_2s", ["vocals"]) is None, "one model makes all its sources at once"
+
+
+def test_a_source_from_its_own_model_is_the_same_as_from_all_four():
+    """The app's and the engine's: what the models left out would have added is nothing."""
+    import importlib.util
+    from pathlib import Path
+
+    torch = pytest.importorskip("torch")
+    apply = pytest.importorskip("demucs.apply")
+
+    from app import demucs_some
+
+    spec = importlib.util.spec_from_file_location(
+        "yue2_separate_bag", Path(__file__).resolve().parent.parent / "engine/custom_nodes/yue2_harmony/separate.py")
+    node = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(node)
+
+    class Model(torch.nn.Module):
+        sources, samplerate, audio_channels, segment = ["drums", "bass", "other", "vocals"], 100, 2, 1
+
+        def __init__(self, n):
+            super().__init__()
+            self.gain = torch.nn.Parameter(torch.arange(1.0, 5.0) * (n + 1))
+            self.runs = 0
+
+        def forward(self, mix):
+            self.runs += 1
+            return mix[:, None] * self.gain[None, :, None, None]
+
+    models = [Model(n) for n in range(4)]
+    bag = apply.BagOfModels(models, [[float(i == n) for i in range(4)] for n in range(4)])
+    mix = torch.randn(1, 2, 350)
+    whole = apply.apply_model(bag, mix, shifts=0)
+    for bag_for in (demucs_some.bag_for, node.bag_for):
+        for wanted in (["vocals"], ["drums", "bass", "other"], ["bass", "vocals"]):
+            for model in models:
+                model.runs = 0
+            some = apply.apply_model(bag_for(bag, wanted), mix, shifts=0)
+            for i, source in enumerate(bag.sources):
+                assert bool(models[i].runs) == (source in wanted)
+                assert source not in wanted or torch.equal(some[:, i], whole[:, i])
+            assert torch.isfinite(some).all()
+        assert bag_for(bag, list(bag.sources)) is bag and bag_for(models[0], ["vocals"]) is models[0]
 
 
 def test_instruments_only_comes_from_a_two_stem_model(client, tmp_path):

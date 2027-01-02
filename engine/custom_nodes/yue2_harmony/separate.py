@@ -107,14 +107,32 @@ def _prevent_clip(wave: torch.Tensor) -> torch.Tensor:
     return wave
 
 
+def bag_for(model, wanted):
+    """The bag with only the models that have a say in the sources wanted (app/demucs_some.py has the same): htdemucs_ft is
+    four, each the only one heard in one source.  What it gives for the other sources means nothing."""
+    from demucs.apply import BagOfModels
+
+    if not isinstance(model, BagOfModels):
+        return model
+    wanted = [i for i, source in enumerate(model.sources) if source in wanted]
+    keep = [n for n, weights in enumerate(model.weights) if any(weights[i] for i in wanted)]
+    if not keep or len(keep) == len(model.models):
+        return model
+    weights = [list(model.weights[n]) for n in keep]
+    for i in range(len(model.sources)):
+        if not any(row[i] for row in weights):
+            weights[0][i] = 1.0                    # demucs divides by the sum
+    return BagOfModels([model.models[n] for n in keep], weights)
+
+
 def _separate_demucs(wave: torch.Tensor, rate: int, name: str, shifts: int, overlap: float, device,
-                     on_progress=None) -> tuple[dict, int]:
+                     on_progress=None, only: list[str] | None = None) -> tuple[dict, int]:
     """`wave` is (channels, samples).  Returns {stem: (channels, samples)} at the model's rate,
-    with an "instruments" stem that is everything but the vocal."""
+    with an "instruments" stem that is everything but the vocal.  `only`: the sources wanted, where not all are."""
     from demucs.apply import apply_model
     from demucs.audio import convert_audio, prevent_clip
 
-    model = load(name)
+    model = bag_for(load(name), only) if only else load(name)
     wav = convert_audio(wave.float(), rate, model.samplerate, model.audio_channels)
     ref = wav.mean(0)
     wav = wav - ref.mean()
@@ -209,10 +227,11 @@ def _separate_roformer(wave: torch.Tensor, rate: int, name: str, shifts: int, ov
     return out, sr
 
 
-def separate(wave: torch.Tensor, rate: int, name: str, shifts: int, overlap: float, device, on_progress=None) -> tuple[dict, int]:
+def separate(wave: torch.Tensor, rate: int, name: str, shifts: int, overlap: float, device, on_progress=None,
+             only: list[str] | None = None) -> tuple[dict, int]:
     if name in ("bs_roformer", "roformer_karaoke", "roformer_4s", "roformer_6s"):
         return _separate_roformer(wave, rate, name, shifts, overlap, device, on_progress=on_progress)
-    return _separate_demucs(wave, rate, name, shifts, overlap, device, on_progress=on_progress)
+    return _separate_demucs(wave, rate, name, shifts, overlap, device, on_progress=on_progress, only=only)
 
 
 class Yue2Separate:
@@ -233,9 +252,12 @@ class Yue2Separate:
             "shifts": ("INT", {"default": 1, "min": 0, "max": 5, "tooltip": "Random shifts averaged: more is slower and a little cleaner; 0 gives the same result every time."}),
             "overlap": ("FLOAT", {"default": 0.25, "min": 0.05, "max": 0.5, "step": 0.05,
                                   "tooltip": "How much neighbouring segments overlap."}),
+        }, "optional": {
+            "only": ("STRING", {"default": "", "tooltip": "The sources wanted, with commas between (vocals, drums, bass, other): "
+                                                          "htdemucs_ft then runs only their models. Empty for all. The other outputs mean nothing."}),
         }}
 
-    def execute(self, audio, model, shifts, overlap):
+    def execute(self, audio, model, shifts, overlap, only=""):
         import comfy.model_management
         import comfy.utils
 
@@ -243,7 +265,8 @@ class Yue2Separate:
         bar = comfy.utils.ProgressBar(100)
         stems, rate = separate(wave, audio["sample_rate"], model, int(shifts), float(overlap),
                                comfy.model_management.get_torch_device(),
-                               on_progress=lambda frac: bar.update_absolute(int(frac * 100), 100))
+                               on_progress=lambda frac: bar.update_absolute(int(frac * 100), 100),
+                               only=[s.strip() for s in only.split(",") if s.strip()])
         bar.update_absolute(100, 100)
         return tuple({"waveform": stems[name][None], "sample_rate": rate} if name in stems else silence(rate)
                      for name in OUTPUTS)
