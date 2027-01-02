@@ -52,7 +52,7 @@ einer Sammlung von Musik. Bearbeite in beiden Fällen die Partitur und zieh dana
 - **Instrumentals:** die Struktur Abschnitt für Abschnitt aufbauen oder die Partitur einer Aufnahme spielen.
 - **Eine Melodie aufnehmen:** singen, summen oder auf einem Instrument spielen und ein paar Takte zu einem ganzen Song erweitern.
 - **MIDI-Import für Covers und Instrumentals:** MIDI-Bearbeitung mit Pianoroll und SF2.
-- **Pianorolle:** Zeichne, spiele oder nimm eine Melodie auf, bearbeite Melodie, Instrument und Akkorde als Ebenen, und lass YuE2 den Rest des Songs schreiben.
+- **Pianorolle:** Zeichne eine Melodie oder spiele sie auf einem MIDI-Keyboard oder der Computertastatur ein, bearbeite Melodie, Instrument und Akkorde als Ebenen, und lass YuE2 den Rest des Songs schreiben.
 - **Ein Stil aus einer Aufnahme:** **Stil extrahieren** hört Genre, Instrumente, Stimmung und Tempo eines Songs heraus und schreibt den Stil für dich.
 - **Style-LoRAs:** veröffentlichte nutzen oder, mit der ComfyUI-Engine, eigene aus einem Ordner voller Songs trainieren.
 - **Aufgenommene Stimmen:** eine Stimme aus deinem eigenen Gesang oder dem Sänger eines Korpus trainieren und jeden Take darin singen lassen (Docker und Windows); siehe [Aufgenommene Stimmen](#recorded-voices).

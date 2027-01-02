@@ -645,7 +645,9 @@ Along the top are the bar numbers with the sections, and under them the chords. 
 #### Playing a tune in
 
 - **A piano on the computer keyboard:** Press **Keyboard**. The middle row of letters plays the white keys, the row above it the black ones, and <kbd>Z</kbd> and <kbd>X</kbd> go down and up an octave. The letters are shown on the piano at the left. Press **Keyboard** again to get the shortcuts back.
+- **A MIDI keyboard:** Plug it in, press **MIDI** and allow it if the browser asks. It then plays and records as the letters do, with its sustain pedal, and is found again next time. The button is there in Chrome, Edge and Firefox, on the PC Yeufonic runs on.
 - **Record:** Press the record button beside **Play**. After a bar of clicks, what you play is written from the playhead on, to the nearest step of **Snap**. The button names the layer it goes into: **● Record Vocal** is for the tune that is sung, **● Record Ins** for an instrument. It takes the place of what that layer had there, and one Undo takes it back.
+- **What the take makes of it:** The singer keeps to a tune in **Vocal**. What is in **Ins** is a guide: YuE2 chooses the instrument and plays it in its own way, and a simple line comes through more clearly than many notes at once. **Harmony** is sung by the take's own voice, so it is heard only while the singer sings.
 
 #### Starting from your own tune
 

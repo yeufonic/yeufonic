@@ -578,7 +578,9 @@ Bovenaan staan de maatnummers met de secties, en daaronder de akkoorden. Klik of
 #### Een melodie inspelen {#playing-a-tune-in}
 
 - **Een piano op het computertoetsenbord:** Druk op **Toetsenbord**. De middelste rij letters speelt de witte toetsen, de rij erboven de zwarte, en <kbd>Z</kbd> en <kbd>X</kbd> gaan een octaaf omlaag en omhoog. De letters staan op de piano links. Druk nog eens op **Toetsenbord** om de sneltoetsen terug te krijgen.
+- **Een MIDI-keyboard:** Sluit het aan, druk op **MIDI** en sta het toe als de browser erom vraagt. Het speelt en neemt dan op zoals de letters, met zijn sustainpedaal, en wordt de volgende keer vanzelf teruggevonden. De knop is er in Chrome, Edge en Firefox, op de pc waarop Yeufonic draait.
 - **Opnemen:** Druk op de opnameknop naast **Afspelen**. Na een maat klikken wordt vanaf de afspeelkop geschreven wat je speelt, op de dichtstbijzijnde stap van **Raster**. De knop noemt de laag waar het in komt: **● Zang opnemen** voor de gezongen melodie, **● Instr. opnemen** voor een instrument. Het vervangt wat die laag daar had, en één keer ongedaan maken haalt het weer weg.
+- **Wat de take ervan maakt:** De zang houdt zich aan een melodie in **Zang**. Wat in **Instr.** staat is een leidraad: YuE2 kiest het instrument en speelt het op zijn eigen manier, en een eenvoudige lijn komt duidelijker door dan veel noten tegelijk. **Harmonie** wordt door de stem van de take zelf gezongen, dus je hoort het alleen terwijl er gezongen wordt.
 
 #### Met je eigen melodie beginnen {#starting-from-your-own-tune}
 

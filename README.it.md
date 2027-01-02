@@ -52,7 +52,7 @@ una raccolta di brani. In entrambi i casi modifica la partitura, poi estrai gli 
 - **Strumentali:** costruisci la struttura sezione per sezione, o suona la partitura di una registrazione.
 - **Registra una melodia:** cantala, canticchiala o suonala su uno strumento, e sviluppa poche battute in una canzone intera.
 - **Importazione MIDI per cover e strumentali:** modifica MIDI con piano roll e sf2.
-- **Piano roll:** disegna, suona o registra una melodia, modifica melodia, strumento e accordi come livelli, e lascia che YuE2 scriva il resto della canzone.
+- **Piano roll:** disegna una melodia o suonala su una tastiera MIDI o su quella del computer, modifica melodia, strumento e accordi come livelli, e lascia che YuE2 scriva il resto della canzone.
 - **Uno stile da una registrazione:** **Estrai lo stile** sente il genere, gli strumenti, l'atmosfera e il tempo di un brano e scrive lo stile per te.
 - **LoRA di stile:** usa quelle pubblicate o, con il motore ComfyUI, addestra le tue da una cartella di canzoni.
 - **Voci registrate:** addestra una voce dal tuo canto o dal cantante di un corpus, e fai cantare qualsiasi take con quella voce (Docker e Windows); vedi [Voci registrate](#recorded-voices).

@@ -50,7 +50,7 @@ a corpus of music. Edit the score either way, then pull the stems out of the res
 - **Instrumentals:** build the structure section by section, or play a recording's score.
 - **Record a tune:** sing, hum or play one on an instrument, and expand a few bars into a whole song.
 - **MIDI import for covers and instrumentals:** MIDI editing with piano roll and sf2.
-- **Piano roll:** draw, play in or record a tune, edit the melody, the instrument and the chords as layers, and let YuE2 write the rest of the song.
+- **Piano roll:** draw a tune, or play it on a MIDI or computer keyboard, edit the melody, the instrument and the chords as layers, and let YuE2 write the rest of the song.
 - **A style from a recording:** **Extract style** hears the genre, instruments, mood and tempo of a song and writes the style for you.
 - **Style LoRAs:** use published ones, or, with the ComfyUI engine, train your own from a folder of songs.
 - **Recorded voices:** train a voice from your own singing or a corpus's singer, and have any take sung in it (Docker and Windows); see [Recorded voices](#recorded-voices).

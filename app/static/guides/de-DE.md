@@ -579,7 +579,9 @@ Oben stehen die Taktnummern mit den Abschnitten und darunter die Akkorde. Klicke
 #### Eine Melodie einspielen {#playing-a-tune-in}
 
 - **Ein Klavier auf der Computertastatur:** Drücke **Tastatur**. Die mittlere Buchstabenreihe spielt die weißen Tasten, die Reihe darüber die schwarzen, und <kbd>Z</kbd> und <kbd>X</kbd> gehen eine Oktave tiefer und höher. Die Buchstaben stehen auf dem Klavier links. Drücke **Tastatur** noch einmal, um die Tastenkürzel zurückzubekommen.
+- **Ein MIDI-Keyboard:** Schließe es an, drücke **MIDI** und erlaube es, falls der Browser fragt. Es spielt und nimmt dann auf wie die Buchstaben, auch mit Haltepedal, und wird beim nächsten Mal wiedergefunden. Die Taste gibt es in Chrome, Edge und Firefox, auf dem PC, auf dem Yeufonic läuft.
 - **Aufnehmen:** Drücke die Aufnahmetaste neben **Abspielen**. Nach einem Takt Klicks wird ab dem Abspielkopf geschrieben, was du spielst, auf den nächsten Schritt von **Raster**. Die Taste nennt die Ebene, in die es geht: **● Gesang aufnehmen** für die gesungene Melodie, **● Instr. aufnehmen** für ein Instrument. Es ersetzt, was die Ebene dort hatte, und einmal Rückgängig nimmt es wieder weg.
+- **Was der Take daraus macht:** Der Gesang hält sich an eine Melodie in **Gesang**. Was in **Instr.** steht, ist eine Vorlage: YuE2 wählt das Instrument und spielt es auf seine eigene Art, und eine einfache Linie kommt deutlicher durch als viele Noten auf einmal. **Harmonie** singt die eigene Stimme des Takes, sie ist also nur zu hören, während gesungen wird.
 
 #### Mit der eigenen Melodie beginnen {#starting-from-your-own-tune}
 

@@ -52,7 +52,7 @@ una colección de música. En ambos casos edita la partitura y después separa l
 - **Instrumentales:** construye la estructura sección a sección o toca la partitura de una grabación.
 - **Graba una melodía:** cántala, tararéala o tócala con un instrumento, y desarrolla unos pocos compases en una canción entera.
 - **Importación MIDI para versiones e instrumentales:** edición MIDI con piano roll y SF2.
-- **Piano roll:** dibuja, toca o graba una melodía, edita la melodía, el instrumento y los acordes por capas, y deja que YuE2 escriba el resto de la canción.
+- **Piano roll:** dibuja una melodía o tócala en un teclado MIDI o en el del ordenador, edita la melodía, el instrumento y los acordes por capas, y deja que YuE2 escriba el resto de la canción.
 - **Un estilo a partir de una grabación:** **Extraer el estilo** oye el género, los instrumentos, el ambiente y el tempo de una canción y escribe el estilo por ti.
 - **LoRAs de estilo:** usa los publicados o, con el motor ComfyUI, entrena los tuyos a partir de una carpeta de canciones.
 - **Voces grabadas:** entrena una voz a partir de tu propio canto o del cantante de un corpus, y haz que cualquier toma se cante con ella (Docker y Windows); consulta [Voces grabadas](#recorded-voices).

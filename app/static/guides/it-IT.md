@@ -578,7 +578,9 @@ In alto ci sono i numeri di battuta con le sezioni, e sotto gli accordi. Fai cli
 #### Suonare una melodia {#playing-a-tune-in}
 
 - **Un pianoforte sulla tastiera del computer:** Premi **Tastiera**. La fila centrale di lettere suona i tasti bianchi, quella sopra i neri, e <kbd>Z</kbd> e <kbd>X</kbd> scendono e salgono di un'ottava. Le lettere compaiono sul pianoforte a sinistra. Premi di nuovo **Tastiera** per riavere le scorciatoie.
+- **Una tastiera MIDI:** Collegala, premi **MIDI** e consentila se il browser lo chiede. Suona e registra come le lettere, con il suo pedale sustain, e la volta dopo viene ritrovata da sola. Il pulsante c'è in Chrome, Edge e Firefox, sul PC su cui gira Yeufonic.
 - **Registrare:** Premi il pulsante di registrazione accanto a **Riproduci**. Dopo una battuta di clic, ciò che suoni viene scritto dalla testina in poi, al passo più vicino della **Griglia**. Il pulsante dice in quale livello va: **● Registra Voce** per la melodia cantata, **● Registra Strum.** per uno strumento. Prende il posto di ciò che quel livello aveva lì, e un solo Annulla lo toglie.
+- **Che cosa ne fa la take:** Il canto segue la melodia in **Voce**. Quello che c'è in **Strum.** è una guida: YuE2 sceglie lo strumento e lo suona a modo suo, e una linea semplice si sente più chiaramente di tante note insieme. **Armonia** è cantata dalla voce della take stessa, quindi si sente solo mentre si canta.
 
 #### Partire da una melodia tua {#starting-from-your-own-tune}
 

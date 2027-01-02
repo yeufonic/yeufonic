@@ -52,7 +52,7 @@ corpus de músicas. Nos dois casos, edite a partitura e depois extraia os stems 
 - **Instrumentais:** monte a estrutura seção por seção, ou toque a partitura de uma gravação.
 - **Grave uma melodia:** cante, cantarole ou toque uma num instrumento, e desenvolva alguns compassos numa música inteira.
 - **Importação de MIDI para covers e instrumentais:** edição de MIDI com piano roll e sf2.
-- **Piano roll:** desenhe, toque ou grave uma melodia, edite a melodia, o instrumento e os acordes em camadas, e deixe o YuE2 escrever o resto da música.
+- **Piano roll:** desenhe uma melodia ou toque-a em um teclado MIDI ou no do computador, edite a melodia, o instrumento e os acordes em camadas, e deixe o YuE2 escrever o resto da música.
 - **Um estilo a partir de uma gravação:** **Extrair o estilo** ouve o gênero, os instrumentos, o clima e o andamento de uma música e escreve o estilo para você.
 - **LoRAs de estilo:** use LoRAs publicados ou, com o motor ComfyUI, treine os seus a partir de uma pasta de músicas.
 - **Vozes gravadas:** treine uma voz a partir do seu próprio canto ou do cantor de um corpus, e faça qualquer take ser cantado com ela (Docker e Windows); veja [Vozes gravadas](#recorded-voices).

@@ -578,7 +578,9 @@ En haut se trouvent les numéros de mesure avec les sections, et dessous les acc
 #### Jouer un air {#playing-a-tune-in}
 
 - **Un piano sur le clavier de l'ordinateur :** Appuyez sur **Clavier**. La rangée de lettres du milieu joue les touches blanches, celle du dessus les noires, et <kbd>Z</kbd> et <kbd>X</kbd> descendent et montent d'une octave. Les lettres sont affichées sur le piano, à gauche. Appuyez de nouveau sur **Clavier** pour retrouver les raccourcis.
+- **Un clavier MIDI :** Branchez-le, appuyez sur **MIDI** et autorisez-le si le navigateur le demande. Il joue et enregistre alors comme les lettres, avec sa pédale de sustain, et il est retrouvé la fois suivante. Le bouton est présent dans Chrome, Edge et Firefox, sur le PC où tourne Yeufonic.
 - **Enregistrer :** Appuyez sur le bouton d'enregistrement à côté de **Lire**. Après une mesure de clics, ce que vous jouez est écrit à partir de la tête de lecture, au pas de **Grille** le plus proche. Le bouton nomme le calque où cela va : **● Enregistrer Chant** pour l'air chanté, **● Enregistrer Instr.** pour un instrument. Cela remplace ce que ce calque avait à cet endroit, et une seule annulation le retire.
+- **Ce que la prise en fait :** Le chant suit l'air du calque **Chant**. Ce qui est dans **Instr.** sert de guide : YuE2 choisit l'instrument et le joue à sa façon, et une ligne simple ressort plus clairement que beaucoup de notes à la fois. **Harmonie** est chantée par la voix de la prise elle-même : on ne l'entend donc que pendant le chant.
 
 #### Partir de votre propre air {#starting-from-your-own-tune}
 

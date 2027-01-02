@@ -52,7 +52,7 @@ een verzameling muziek. Bewerk in beide gevallen de partituur en haal daarna de 
 - **Instrumentals:** bouw de structuur deel voor deel op, of speel de partituur van een opname.
 - **Een melodie opnemen:** zing, neurie of speel er een op een instrument, en werk een paar maten uit tot een heel nummer.
 - **MIDI-import voor covers en instrumentals:** MIDI bewerken met pianorol en SF2.
-- **Pianorol:** teken, speel of neem een melodie op, bewerk melodie, instrument en akkoorden als lagen, en laat YuE2 de rest van het nummer schrijven.
+- **Pianorol:** teken een melodie of speel die op een MIDI-keyboard of het computertoetsenbord, bewerk melodie, instrument en akkoorden als lagen, en laat YuE2 de rest van het nummer schrijven.
 - **Een stijl uit een opname:** **Stijl eruit halen** hoort het genre, de instrumenten, de sfeer en het tempo van een nummer en schrijft de stijl voor je.
 - **Stijl-LoRA's:** gebruik gepubliceerde, of train met de ComfyUI-engine je eigen uit een map met nummers.
 - **Opgenomen stemmen:** train een stem op je eigen zang of op de zanger van een corpus, en laat elke take daarin zingen (Docker en Windows); zie [Opgenomen stemmen](#recorded-voices).

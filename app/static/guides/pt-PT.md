@@ -579,7 +579,9 @@ No topo estão os números dos compassos com as secções, e por baixo os acorde
 #### Tocar uma melodia {#playing-a-tune-in}
 
 - **Um piano no teclado do computador:** Prima **Teclado**. A fila do meio das letras toca as teclas brancas, a de cima as pretas, e <kbd>Z</kbd> e <kbd>X</kbd> descem e sobem uma oitava. As letras aparecem no piano à esquerda. Prima **Teclado** de novo para voltar a ter os atalhos.
+- **Um teclado MIDI:** Ligue-o, prima **MIDI** e permita-o se o navegador perguntar. Toca e grava como as letras, com o pedal de sustain, e é encontrado sozinho da próxima vez. O botão aparece no Chrome, no Edge e no Firefox, no PC em que o Yeufonic funciona.
 - **Gravar:** Prima o botão de gravação ao lado de **Tocar**. Depois de um compasso de cliques, o que toca é escrito a partir do cursor de reprodução, no passo mais próximo da **Grelha**. O botão diz para que camada vai: **● Gravar Vocal** para a melodia cantada, **● Gravar Instr.** para um instrumento. Toma o lugar do que essa camada tinha ali, e um só Desfazer retira-o.
+- **O que o take faz com isso:** O canto segue a melodia em **Vocal**. O que está em **Instr.** é um guia: o YuE2 escolhe o instrumento e toca-o à sua maneira, e uma linha simples ouve-se com mais clareza do que muitas notas ao mesmo tempo. **Harmonia** é cantada pela própria voz do take, por isso só se ouve enquanto há canto.
 
 #### Começar com a sua própria melodia {#starting-from-your-own-tune}
 
