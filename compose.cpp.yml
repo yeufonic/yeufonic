@@ -30,6 +30,9 @@ services:
       - /models/YuE2-Vae-F32.gguf
       - --transcriber
       - /models/SheetSage2-Q8_0.gguf
+      # Stems and Sync to audio: whichever of their models are in the folder.
+      - --listeners
+      - /models/listeners
       - --adapters
       - /adapters
       - --max-seq

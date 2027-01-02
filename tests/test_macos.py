@@ -447,6 +447,10 @@ def test_the_launcher_starts_yue2cpp_and_what_is_set_up_beside_it(monkeypatch, t
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text("")
     assert "--transcriber" in launcher.cpp_command(cfg)
+    assert "--listeners" not in launcher.cpp_command(cfg), "not asked for where their models are not there"
+    (gguf / "listeners").mkdir()
+    command = launcher.cpp_command(cfg)
+    assert command[command.index("--listeners") + 1] == str(gguf / "listeners")
     beside = {name: (command, env, told) for name, command, env, _cwd, told in launcher.companions(cfg)}
     assert set(beside) == {"gemma", "pictures"}
     assert beside["gemma"][1]["OLLAMA_HOST"] == "127.0.0.1:11435"

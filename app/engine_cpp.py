@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import asyncio
 import base64
+import json
 import logging
 import math
 import os
@@ -28,8 +29,9 @@ from pathlib import Path
 from typing import Any
 
 import httpx
+import numpy as np
 
-from . import config, logging_setup
+from . import config, forced_align, logging_setup, stems
 from .engine import OUT_OF_MEMORY, Engine
 
 log = logging.getLogger("yue2.engine")
@@ -85,7 +87,13 @@ STAGES = {
     "transcribe": ["AudioEncoderLoader", "SheetSage2AudioToABC"],
     "text": ["CLIPLoader", "TextGenerate"],
     "picture": ["UNETLoader", "SamplerCustomAdvanced", "SaveImage"],
+    "separate": ["LoadAudio", "Yue2Separate", "SaveAudio"],
+    "align": ["LoadAudio", "Yue2Align"],
 }
+
+# What yue2.cpp's server listens to a recording with, as the names of GGUFs in the folder it is given (--listeners).
+ALIGNER = "aligner"
+STEMS_RATE = 44100
 
 # Pictures: ComfyUI draws FLUX.2 klein and FLUX 3 klein from the graphs artwork.picture_graph builds.  Beside
 # yue2.cpp, stable-diffusion.cpp's server (compose.cpp.yml's pictures service) draws them from the models folder,
@@ -318,6 +326,21 @@ def translate(graph: dict, context: int = CONTEXT) -> dict:
                 "audio": (audio.get("inputs") or {}).get("audio"),
                 "melody_only": transcribe["inputs"].get("mode") == "melody",
                 "output": _output_node(graph, "PreviewAny") or nid}
+    nid, separate = _find(graph, "Yue2Separate")
+    if separate:
+        audio = _input(graph, separate["inputs"].get("audio")) or {}
+        model = str(separate["inputs"].get("model") or "")
+        saved = {node_id: stems.ENGINE_OUTPUTS[int(node["inputs"]["audio"][1])]
+                 for node_id, node in graph.items() if node.get("class_type") == "SaveAudio"}
+        made = stems.MODELS[model]["stems"]
+        sources = [name for name in made if name in saved.values() or (name != "vocals" and "instruments" in saved.values())]
+        return {"kind": "separate", "path": "/separate", "audio": (audio.get("inputs") or {}).get("audio"), "model": model,
+                "sources": sources, "stems": saved}
+    nid, align = _find(graph, "Yue2Align")
+    if align:
+        audio = _input(graph, align["inputs"].get("audio")) or {}
+        return {"kind": "align", "path": "/align", "audio": (audio.get("inputs") or {}).get("audio"), "model": ALIGNER,
+                "lyrics": str(align["inputs"].get("lyrics") or ""), "output": _output_node(graph, "PreviewAny") or nid}
     texts = [(nid, node) for nid, node in graph.items() if node.get("class_type") == TEXT_NODE]
     if texts:
         if any((node.get("inputs") or {}).get("audio") for _, node in texts):
@@ -364,6 +387,34 @@ def as_wav(data: bytes) -> bytes:
     if done.returncode or not done.stdout:
         raise RuntimeError("the recording could not be read: " + done.stderr.decode(errors="replace")[:200])
     return done.stdout
+
+
+def samples_of(data: bytes, rate: int, channels: int) -> np.ndarray:
+    """Audio in any format ffmpeg reads, as float samples at this rate, its channels interleaved."""
+    done = subprocess.run(["ffmpeg", "-v", "error", "-i", "pipe:0", "-map", "0:a:0", "-f", "f32le", "-ac", str(channels),
+                           "-ar", str(rate), "pipe:1"], input=data, capture_output=True, timeout=600)
+    if done.returncode or not done.stdout:
+        raise RuntimeError("the recording could not be read: " + done.stderr.decode(errors="replace")[:200])
+    return np.frombuffer(done.stdout, dtype="<f4")
+
+
+def stems_from(sources: dict[str, np.ndarray], wanted: list[str]) -> dict[str, np.ndarray]:
+    """The stems asked for, out of the sources a separation gave: the instruments are all of it but the voice."""
+    out = {}
+    for stem in wanted:
+        if stem == "instruments":
+            out[stem] = sum(samples for name, samples in sources.items() if name != "vocals")
+        else:
+            out[stem] = sources[stem]
+    return out
+
+
+def write_stem(samples: np.ndarray, dest: Path) -> None:
+    """A stem as the app keeps one: 16-bit FLAC, the whole of it turned down where it would clip, as demucs does."""
+    peak = float(np.abs(samples).max()) if samples.size else 0.0
+    data = (samples / max(1.01 * peak, 1.0)).astype("<f4").tobytes()
+    subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "f32le", "-ac", "2", "-ar", str(STEMS_RATE), "-i", "pipe:0",
+                    "-c:a", "flac", "-sample_fmt", "s16", str(dest)], input=data, check=True, capture_output=True, timeout=600)
 
 
 def split_tracks(body: bytes, content_type: str) -> list[dict[str, Any]]:
@@ -621,6 +672,9 @@ class CppEngine(Engine):
         loras = [a["name"] for a in props.get("adapters") or [] if a.get("name")]
         # The harmony control, and the hook it holds, are in this build when it says so (patch 0002).
         steering = "harmony" in (props.get("features") or [])
+        # What it listens to a recording with (patch 0006): the models in its folder of them, as they are now.
+        listeners = [str(name) for name in props.get("listeners") or []]
+        separators = [name for name in listeners if stems.MODELS.get(name, {}).get("engine") == "demucs"]
         model = Path(str(props.get("model") or "")).name or "yue2.cpp"
         config.CHECKPOINT = model
         config.CHECKPOINT_LABELS.setdefault(model, cpp_model_label(model))
@@ -628,16 +682,18 @@ class CppEngine(Engine):
             "engine": KIND,
             "checkpoints": [model],
             "audio_encoders": [],
-            # Not on this engine: the GPU's stems and hearing (the app's CPU does them) and training.
+            # Not on this engine: hearing lyrics (the app's CPU does it) and training.
             # Gemma and pictures are there when their services are; the harmony control when the build has it.
             "harmony": steering,
             "hook": steering,
             "early": "early" in (props.get("features") or []),      # the pieces of a song being written (patch 0004)
             "cfg": True,              # the music stage's guidance, cfg_scale on /synth
             "peak_guard": True,       # done by the app as the audio comes down (level_to_flac)
-            "separate": False,
+            "separate": bool(separators),
+            "separate_demucs": separators,
             "hear": False,
-            "align": False,
+            "align": ALIGNER in listeners,
+            "align_own_model": True,
             "lyrics": self.gemma,
             "instrumental": config.INSTRUMENTAL_LORA in loras,
             "realaudio": config.REAL_AUDIO_LORA in loras,
@@ -696,6 +752,18 @@ class CppEngine(Engine):
                 raise RuntimeError("the recording was not sent to the engine")
             form = {"melody_only": "1"} if job.get("melody_only") else {}
             r = await self.client.post("/transcribe", files={"audio": (job["audio"], data)}, data=form, timeout=120.0)
+        elif job["kind"] in ("separate", "align"):
+            data = self.uploads.pop(job.get("audio") or "", None)
+            if data is None:
+                raise RuntimeError("the recording was not sent to the engine")
+            if job["kind"] == "separate":
+                samples = await asyncio.to_thread(samples_of, data, STEMS_RATE, 2)
+                form = {"model": job["model"], "sources": ",".join(job["sources"])}
+            else:
+                samples = await asyncio.to_thread(samples_of, data, forced_align._SAMPLE_RATE, 1)
+                job["samples"], job["windows"] = samples, forced_align.windows_of(len(samples))
+                form = {"model": job["model"], "windows": ",".join(f"{a}:{b}" for a, b in job["windows"])}
+            r = await self.client.post(job["path"], files={"samples": ("samples", samples.tobytes())}, data=form, timeout=120.0)
         else:
             r = await self.client.post(job["path"], json=job["body"], timeout=30.0)
         if r.status_code >= 400:
@@ -848,6 +916,21 @@ class CppEngine(Engine):
             if job["kind"] == "plan" and (res.json() or {}).get("truncated"):
                 log.info("yue2.cpp: the plan reached its token limit")
             return {str(job["output"]): {"text": [abc]}}
+        if job["kind"] == "align":
+            heard = forced_align.split_windows(np.frombuffer(res.content, dtype="<f4"), job["windows"])
+            emission = forced_align.blend_windows(len(job["samples"]), job["windows"], heard)
+            result = await asyncio.to_thread(forced_align.match_lyrics, job["samples"], emission, job["lyrics"])
+            return {str(job["output"]): {"text": [json.dumps(result)]}}
+        if job["kind"] == "separate":
+            sources = dict(zip(job["sources"], np.split(np.frombuffer(res.content, dtype="<f4"), len(job["sources"]))))
+            outputs = {}
+            made = stems_from(sources, list(job["stems"].values()))
+            for nid, stem in job["stems"].items():
+                name, samples = f"{pid}-{stem}.flac", made[stem]
+                await asyncio.to_thread(write_stem, samples, self._scratch / name)
+                self.files[name] = self._scratch / name
+                outputs[nid] = {"audio": [{"filename": name, "subfolder": "", "type": KIND}]}
+            return outputs
         parts = split_tracks(res.content, res.headers.get("content-type", ""))
         audio = next((p for p in parts if p["type"].startswith("audio/")), None)
         if not audio:
@@ -896,7 +979,7 @@ class CppEngine(Engine):
         src = self.files.pop(item.get("filename") or "", None)
         if not src or not src.is_file():
             raise RuntimeError("the render is no longer held for the app")
-        if src.suffix == ".png":                 # a picture: kept as it was drawn
+        if src.suffix in (".png", ".flac"):      # a picture or a stem: kept as it was made
             dest.parent.mkdir(parents=True, exist_ok=True)
             shutil.move(str(src), str(dest))
             return dest

@@ -731,6 +731,71 @@ def condition_emissions(
     return out
 
 
+# What the model tells apart, in its own order: blank, the letters, and torchaudio's "any sound" after them.
+LETTERS = ("-", "a", "i", "e", "n", "o", "u", "t", "s", "r", "m", "k", "l", "d", "g", "h", "y", "b", "p", "w", "c", "v",
+           "j", "z", "f", "'", "q", "x")
+DICTIONARY = {letter: n for n, letter in enumerate((*LETTERS, "*"))}
+
+
+def windows_of(total_samples: int) -> list[tuple[int, int]]:
+    """The stretches of a recording the model hears one at a time, each overlapping the next."""
+    if total_samples < 400:
+        raise ForcedAlignError("Vocal audio is too short to align")
+    win_len = _WINDOW_SECONDS * _SAMPLE_RATE
+    starts = list(range(0, max(1, total_samples - win_len + 1), _STRIDE_SECONDS * _SAMPLE_RATE))
+    if not starts or starts[-1] + win_len < total_samples:
+        starts.append(max(0, total_samples - win_len))
+    return [(start, min(total_samples, start + win_len)) for start in sorted(set(starts))]
+
+
+def frames_of(samples: int) -> int:
+    """How many frames the model hears in this many samples: one every 320, less what its first layers need to start."""
+    for kernel, stride in ((10, 5), (3, 2), (3, 2), (3, 2), (3, 2), (2, 2), (2, 2)):
+        samples = (samples - kernel) // stride + 1
+    return samples
+
+
+def split_windows(heard: np.ndarray, windows: list[tuple[int, int]]) -> list[np.ndarray]:
+    """What the engine heard, one window after the other, as a table for each window."""
+    frames = [frames_of(stop - start) for start, stop in windows]
+    if heard.size != sum(frames) * len(LETTERS):
+        raise ForcedAlignError("The engine's answer does not fit the recording")
+    return np.split(heard.reshape(-1, len(LETTERS)), np.cumsum(frames)[:-1])
+
+
+def blend_windows(total_samples: int, windows: list[tuple[int, int]], heard: list[np.ndarray]) -> np.ndarray:
+    """What was heard in each window as one run of frames, each window fading into the next where they overlap."""
+    total_frames = max(1, int(round(total_samples / float(_HOP_SAMPLES))))
+    ramp = int(round(_BLEND_SECONDS * _SAMPLE_RATE / float(_HOP_SAMPLES)))
+    acc = np.zeros((total_frames, heard[0].shape[1]), dtype=np.float64)
+    wgt = np.zeros((total_frames, 1), dtype=np.float64)
+    for (w_start, w_end), em in zip(windows, heard):
+        g0 = int(round(w_start / float(_HOP_SAMPLES)))
+        g1 = min(total_frames, g0 + em.shape[0])
+        use_n = g1 - g0
+        if use_n <= 0:
+            continue
+        wt = np.ones(use_n, dtype=np.float64)
+        r = min(ramp, use_n)
+        if w_start > 0:
+            wt[:r] = np.linspace(0.05, 1.0, r)
+        if w_end < total_samples:
+            wt[-r:] = np.minimum(wt[-r:], np.linspace(1.0, 0.05, r))
+        acc[g0:g1] += em[:use_n].astype(np.float64) * wt[:, None]
+        wgt[g0:g1] += wt[:, None]
+    valid = np.where(wgt[:, 0] > 0)[0]
+    last_valid = int(valid[-1]) + 1 if len(valid) else total_frames
+    return (acc[:last_valid] / np.maximum(wgt[:last_valid], 1e-6)).astype(np.float32)
+
+
+def match_lyrics(wav_np: np.ndarray, emission: np.ndarray, lyrics_text: str) -> dict[str, Any]:
+    """The words laid over what was heard in the recording (log probabilities, a row a frame)."""
+    emission = condition_emissions(emission, wav_np, sample_rate=_SAMPLE_RATE, blank=DICTIONARY["-"])
+    silent_mask = compute_silent_mask(wav_np, emission.shape[0], sample_rate=_SAMPLE_RATE, rel_threshold=0.06)
+    frame_duration = len(wav_np) / emission.shape[0] / float(_SAMPLE_RATE)
+    return align_emissions_to_lyrics(emission, frame_duration, lyrics_text, DICTIONARY, silent_mask=silent_mask)
+
+
 def align_vocal_audio(
     vocal_path: Path,
     lyrics_text: str,
@@ -762,85 +827,33 @@ def align_vocal_audio(
     if stop_event and stop_event.is_set():
         raise ForcedAlignError("Cancelled")
 
-    bundle = torchaudio.pipelines.MMS_FA
-    dictionary = bundle.get_dict()
     model_dir = _align_model_dir()
-
     with _MODEL_LOCK:
         prev_home = torch.hub.get_dir()
         try:
             torch.hub.set_dir(str(model_dir / "hub"))
-            model = bundle.get_model(with_star=False).eval()
+            model = torchaudio.pipelines.MMS_FA.get_model(with_star=False).eval()
         finally:
             torch.hub.set_dir(prev_home)
 
-    if stop_event and stop_event.is_set():
-        raise ForcedAlignError("Cancelled")
-
-    win_len = _WINDOW_SECONDS * _SAMPLE_RATE
-    stride_len = _STRIDE_SECONDS * _SAMPLE_RATE
-    total_samples = len(wav_np)
-    if total_samples < 400:
-        raise ForcedAlignError("Vocal audio is too short to align")
-
-    starts = list(range(0, max(1, total_samples - win_len + 1), stride_len))
-    if not starts or starts[-1] + win_len < total_samples:
-        starts.append(max(0, total_samples - win_len))
-    starts = sorted(set(starts))
-
-    total_frames = max(1, int(round(total_samples / float(_HOP_SAMPLES))))
-    ramp = int(round(_BLEND_SECONDS * _SAMPLE_RATE / float(_HOP_SAMPLES)))
-    acc: np.ndarray | None = None
-    wgt = np.zeros((total_frames, 1), dtype=np.float64)
-
+    windows = windows_of(len(wav_np))
     if progress:
         progress(base_p, "Aligning lyrics to vocal")
-
+    heard = []
     with torch.inference_mode():
-        for idx, w_start in enumerate(starts):
+        for idx, (w_start, w_end) in enumerate(windows):
             if stop_event and stop_event.is_set():
                 raise ForcedAlignError("Cancelled")
-            w_end = min(total_samples, w_start + win_len)
-            chunk = wav_np[w_start:w_end]
-            if len(chunk) < 400:
-                continue
-            tensor = torch.from_numpy(chunk).unsqueeze(0)
-            em, _ = model(tensor)
-            em_np = em[0].numpy().astype(np.float64)
-            if acc is None:
-                acc = np.zeros((total_frames, em_np.shape[1]), dtype=np.float64)
-            g0 = int(round(w_start / float(_HOP_SAMPLES)))
-            g1 = min(total_frames, g0 + em_np.shape[0])
-            use_n = g1 - g0
-            if use_n > 0:
-                wt = np.ones(use_n, dtype=np.float64)
-                if w_start > 0:
-                    r = min(ramp, use_n)
-                    wt[:r] = np.linspace(0.05, 1.0, r)
-                if w_end < total_samples:
-                    r = min(ramp, use_n)
-                    wt[-r:] = np.minimum(wt[-r:], np.linspace(1.0, 0.05, r))
-                acc[g0:g1] += em_np[:use_n] * wt[:, None]
-                wgt[g0:g1] += wt[:, None]
+            # MMS_FA.get_model() already applies log_softmax internally.
+            em, _ = model(torch.from_numpy(wav_np[w_start:w_end]).unsqueeze(0))
+            heard.append(em[0].numpy())
             if progress:
-                frac = base_p + span_p * ((idx + 1) / max(1, len(starts)))
-                progress(min(0.90, frac), "Aligning lyrics to vocal")
-
-    if acc is None:
-        raise ForcedAlignError("Vocal audio is too short to align")
-
-    # MMS_FA.get_model() already applies log_softmax internally.
-    valid = (wgt[:, 0] > 0)
-    last_valid = int(np.where(valid)[0][-1]) + 1 if np.any(valid) else total_frames
-    emission = (acc[:last_valid] / np.maximum(wgt[:last_valid], 1e-6)).astype(np.float32)
-    del model, acc, wgt
+                progress(min(0.90, base_p + span_p * ((idx + 1) / len(windows))), "Aligning lyrics to vocal")
+    del model
 
     if progress:
         progress(0.92, "Matching lyric timestamps")
-    emission = condition_emissions(emission, wav_np, sample_rate=_SAMPLE_RATE, blank=dictionary.get("-", 0))
-    silent_mask = compute_silent_mask(wav_np, emission.shape[0], sample_rate=_SAMPLE_RATE, rel_threshold=0.06)
-    frame_duration = total_samples / emission.shape[0] / float(_SAMPLE_RATE)
-    result = align_emissions_to_lyrics(emission, frame_duration, lyrics_text, dictionary, silent_mask=silent_mask)
+    result = match_lyrics(wav_np, blend_windows(len(wav_np), windows, heard), lyrics_text)
     if progress:
         progress(1.0, "Synced")
     return result

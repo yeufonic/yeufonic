@@ -1,0 +1,1451 @@
+From 245bc57af5ab656d22c5616626aba68c22959672 Mon Sep 17 00:00:00 2001
+From: Paul Shields <noisyoly@gmail.com>
+Date: Sat, 2 Jan 2027 18:08:33 +0000
+Subject: [PATCH] Server: stems, and which letter sounds when, on the GPU
+
+/separate takes a recording apart with Hybrid Transformer Demucs, and /align
+gives the letter probabilities of MMS_FA for the windows a caller names. Both
+run on whatever the backend is, take their turn with the other jobs, and hold
+the card only while they do. Their models are GGUFs in a directory given with
+--listeners, looked for when a job asks, so they can arrive later.
+---
+ src/aligner.h        | 262 ++++++++++++++++
+ src/model-store.cpp  |  57 +++-
+ src/model-store.h    |   8 +-
+ src/pipeline.h       |  35 +++
+ src/separator.h      | 731 +++++++++++++++++++++++++++++++++++++++++++
+ tools/yue-server.cpp | 174 ++++++++++
+ 6 files changed, 1265 insertions(+), 2 deletions(-)
+ create mode 100644 src/aligner.h
+ create mode 100644 src/separator.h
+
+diff --git a/src/aligner.h b/src/aligner.h
+new file mode 100644
+index 0000000..f5eac6d
+--- /dev/null
++++ b/src/aligner.h
+@@ -0,0 +1,262 @@
++#pragma once
++// aligner.h: what sounds like which letter, and when
++//
++// MMS_FA of torchaudio, a wav2vec2 with a CTC head over 28 letters. Audio at
++// 16 kHz mono goes through seven strided convolutions (one frame per 320
++// samples, 50 a second), 24 pre-norm transformer layers with a convolution for
++// the positions, and a projection to the log probability of every letter. The
++// caller cuts the recording into windows and lays the words over what comes
++// back: nothing here knows about lyrics.
++
++#include "backend.h"
++#include "graph-arena.h"
++#include "mert.h"
++#include "timer.h"
++
++#include <cmath>
++#include <cstdio>
++#include <string>
++#include <vector>
++
++#define ALIGN_SAMPLE_RATE 16000
++#define ALIGN_CONVS       7
++#define ALIGN_LAYERS      24
++#define ALIGN_HEADS       16
++#define ALIGN_GROUPS      16    // of the position convolution
++#define ALIGN_EPS         1e-5f
++#define ALIGN_GRAPH_NODES 4096
++#define ALIGN_LEAST       400   // samples the convolutions need for one frame
++
++static const int ALIGN_STRIDES[ALIGN_CONVS] = { 5, 2, 2, 2, 2, 2, 2 };
++static const int ALIGN_KERNELS[ALIGN_CONVS] = { 10, 3, 3, 3, 3, 2, 2 };
++
++struct AlignLayer {
++    struct ggml_tensor *ln1_w, *ln1_b, *q_w, *q_b, *k_w, *k_b, *v_w, *v_b, *o_w, *o_b;
++    struct ggml_tensor *ln2_w, *ln2_b, *fc1_w, *fc1_b, *fc2_w, *fc2_b;
++};
++
++struct Aligner {
++    struct ggml_tensor *conv_w[ALIGN_CONVS], *conv_b[ALIGN_CONVS];  // [k, C_in, C], [C]
++    struct ggml_tensor *cn_w[ALIGN_CONVS], *cn_b[ALIGN_CONVS];      // [C]
++    struct ggml_tensor *pn_w, *pn_b, *proj_w, *proj_b;              // [C], [C, d]
++    struct ggml_tensor *pos_w, *pos_b;                              // [k, d / groups, d], [d]
++    AlignLayer          layers[ALIGN_LAYERS];
++    struct ggml_tensor *norm_w, *norm_b, *head_w, *head_b;          // [d], [d, letters]
++
++    WeightCtx            wctx;
++    ggml_backend_t       backend;
++    ggml_backend_t       cpu_backend;
++    ggml_backend_sched_t sched;
++    bool                 use_flash_attn;
++    GraphArena           arena;
++};
++
++// Frames a window of n samples comes to
++static int align_frames(int n) {
++    for (int i = 0; i < ALIGN_CONVS; i++) {
++        n = n < ALIGN_KERNELS[i] ? 0 : (n - ALIGN_KERNELS[i]) / ALIGN_STRIDES[i] + 1;
++    }
++    return n;
++}
++
++static bool align_load(Aligner * m, const char * gguf_path) {
++    *m           = {};
++    GGUFModel gf = {};
++    if (!gf_load(&gf, gguf_path)) {
++        fprintf(stderr, "[Aligner] FATAL: cannot load %s\n", gguf_path);
++        return false;
++    }
++    BackendPair bp    = backend_init("Aligner");
++    m->backend        = bp.backend;
++    m->cpu_backend    = bp.cpu_backend;
++    m->sched          = backend_sched_new(bp, ALIGN_GRAPH_NODES);
++    m->use_flash_attn = bp.has_gpu;
++
++    WeightCtx * w = &m->wctx;
++    wctx_init(w, 4 * ALIGN_CONVS + 10 + 16 * ALIGN_LAYERS);
++    auto pair = [&](const std::string & name, struct ggml_tensor ** weight, struct ggml_tensor ** bias) {
++        *weight = gf_load_tensor(w, gf, name + ".weight");
++        *bias   = gf_load_tensor(w, gf, name + ".bias");
++    };
++    for (int i = 0; i < ALIGN_CONVS; i++) {
++        std::string p = "conv." + std::to_string(i);
++        pair(p, &m->conv_w[i], &m->conv_b[i]);
++        pair(p + ".norm", &m->cn_w[i], &m->cn_b[i]);
++    }
++    pair("proj.norm", &m->pn_w, &m->pn_b);
++    pair("proj", &m->proj_w, &m->proj_b);
++    pair("pos", &m->pos_w, &m->pos_b);
++    for (int l = 0; l < ALIGN_LAYERS; l++) {
++        std::string  p  = "layers." + std::to_string(l) + ".";
++        AlignLayer * ly = &m->layers[l];
++        pair(p + "norm1", &ly->ln1_w, &ly->ln1_b);
++        pair(p + "q", &ly->q_w, &ly->q_b);
++        pair(p + "k", &ly->k_w, &ly->k_b);
++        pair(p + "v", &ly->v_w, &ly->v_b);
++        pair(p + "o", &ly->o_w, &ly->o_b);
++        pair(p + "norm2", &ly->ln2_w, &ly->ln2_b);
++        pair(p + "fc1", &ly->fc1_w, &ly->fc1_b);
++        pair(p + "fc2", &ly->fc2_w, &ly->fc2_b);
++    }
++    pair("norm", &m->norm_w, &m->norm_b);
++    pair("head", &m->head_w, &m->head_b);
++    bool ok = wctx_alloc(w, m->backend);
++    gf_close(&gf);
++    return ok && graph_arena_init(&m->arena, ALIGN_GRAPH_NODES);
++}
++
++static void align_free(Aligner * m) {
++    graph_arena_free(&m->arena);
++    wctx_free(&m->wctx);
++    if (m->sched) {
++        ggml_backend_sched_free(m->sched);
++    }
++    backend_release(m->backend, m->cpu_backend);
++}
++
++// A strided convolution without padding, its norm over the channels and GELU:
++// [T, C_in] -> [T', C]
++static struct ggml_tensor * align_conv(struct ggml_context * ctx, const Aligner * m, struct ggml_tensor * x, int i) {
++    struct ggml_tensor * k    = m->conv_w[i];
++    struct ggml_tensor * cols = ggml_im2col(ctx, k, x, ALIGN_STRIDES[i], 0, 0, 0, 1, 0, false, GGML_TYPE_F32);
++    struct ggml_tensor * y    = mert_linear(ctx, ggml_reshape_2d(ctx, k, k->ne[0] * k->ne[1], k->ne[2]), m->conv_b[i],
++                                            ggml_reshape_2d(ctx, cols, cols->ne[0], cols->ne[1]));  // [C, T']
++    y                         = ggml_gelu_erf(ctx, mert_layer_norm(ctx, y, m->cn_w[i], m->cn_b[i], ALIGN_EPS));
++    return i + 1 < ALIGN_CONVS ? ggml_cont(ctx, ggml_transpose(ctx, y)) : y;
++}
++
++// Where each frame is: a convolution in groups over the frames around it,
++// [d, T] -> [d, T]. The groups go through as a batch.
++static struct ggml_tensor * align_positions(struct ggml_context * ctx, const Aligner * m, struct ggml_tensor * x) {
++    const int64_t        K    = m->pos_w->ne[0];
++    const int64_t        d    = x->ne[0], T = x->ne[1], part = d / ALIGN_GROUPS;
++    struct ggml_tensor * xt   = ggml_cont(ctx, ggml_transpose(ctx, x));  // [T, d]
++    xt                        = ggml_reshape_3d(ctx, xt, T, part, ALIGN_GROUPS);
++    struct ggml_tensor * cols = ggml_im2col(ctx, m->pos_w, xt, 1, 0, (int) K / 2, 0, 1, 0, false, GGML_TYPE_F32);
++    // [K part, T + 1, groups] against [K part, part, groups], the last frame dropped
++    cols                      = ggml_cont(ctx, ggml_view_3d(ctx, cols, cols->ne[0], T, cols->ne[2], cols->nb[1], cols->nb[2], 0));
++    struct ggml_tensor * k    = ggml_reshape_3d(ctx, m->pos_w, K * part, part, ALIGN_GROUPS);
++    struct ggml_tensor * y    = ggml_mul_mat(ctx, k, cols);                            // [part, T, groups]
++    y                         = ggml_cont(ctx, ggml_permute(ctx, y, 0, 2, 1, 3));      // [part, groups, T]
++    return ggml_gelu_erf(ctx, ggml_add(ctx, ggml_reshape_2d(ctx, y, d, T), m->pos_b));
++}
++
++static struct ggml_tensor * align_attn(struct ggml_context * ctx,
++                                       const AlignLayer *    l,
++                                       struct ggml_tensor *  h,
++                                       bool                  flash) {
++    const int64_t        d = h->ne[0], T = h->ne[1], D = d / ALIGN_HEADS;
++    auto                 split = [&](struct ggml_tensor * w, struct ggml_tensor * b) {
++        struct ggml_tensor * t = ggml_reshape_3d(ctx, mert_linear(ctx, w, b, h), D, ALIGN_HEADS, T);
++        return ggml_cont(ctx, ggml_permute(ctx, t, 0, 2, 1, 3));  // [D, T, H]
++    };
++    struct ggml_tensor * q     = split(l->q_w, l->q_b);
++    struct ggml_tensor * k     = split(l->k_w, l->k_b);
++    struct ggml_tensor * v     = split(l->v_w, l->v_b);
++    float                scale = 1.0f / sqrtf((float) D);
++    struct ggml_tensor * out;
++    if (flash) {
++        out = ggml_flash_attn_ext(ctx, q, ggml_cast(ctx, k, GGML_TYPE_F16), ggml_cast(ctx, v, GGML_TYPE_F16), NULL,
++                                  scale, 0.0f, 0.0f);  // [D, H, T]
++        ggml_prec_set_acc(out, GGML_PREC_F32);
++    } else {
++        struct ggml_tensor * scores = ggml_soft_max_ext(ctx, ggml_mul_mat(ctx, k, q), NULL, scale, 0.0f);
++        struct ggml_tensor * vt     = ggml_cont(ctx, ggml_transpose(ctx, v));
++        out                         = ggml_cont(ctx, ggml_permute(ctx, ggml_mul_mat(ctx, vt, scores), 0, 2, 1, 3));
++    }
++    return mert_linear(ctx, l->o_w, l->o_b, ggml_reshape_2d(ctx, out, d, T));
++}
++
++// One window of n samples to the log probability of every letter, [letters]
++// for each of its frames, appended to out
++static bool align_window(Aligner * m, const float * audio, int n, std::vector<float> * out) {
++    // The window as it was heard in training: no offset, its loudness one
++    double sum = 0.0, sq = 0.0;
++    for (int i = 0; i < n; i++) {
++        sum += audio[i];
++    }
++    const double mean = sum / n;
++    for (int i = 0; i < n; i++) {
++        sq += (audio[i] - mean) * (audio[i] - mean);
++    }
++    const double       inverse = 1.0 / sqrt(sq / n + (double) ALIGN_EPS);
++    std::vector<float> wave((size_t) n);
++    for (int i = 0; i < n; i++) {
++        wave[(size_t) i] = (float) ((audio[i] - mean) * inverse);
++    }
++
++    ggml_backend_sched_reset(m->sched);
++    struct ggml_context * ctx = graph_arena_begin(&m->arena);
++    struct ggml_cgraph *  gf  = ggml_new_graph_custom(ctx, ALIGN_GRAPH_NODES, false);
++    struct ggml_tensor *  in  = ggml_new_tensor_2d(ctx, GGML_TYPE_F32, n, 1);
++    ggml_set_input(in);
++    struct ggml_tensor * x = in;
++    for (int i = 0; i < ALIGN_CONVS; i++) {
++        x = align_conv(ctx, m, x, i);
++    }
++    x = mert_linear(ctx, m->proj_w, m->proj_b, mert_layer_norm(ctx, x, m->pn_w, m->pn_b, ALIGN_EPS));
++    x = ggml_add(ctx, x, align_positions(ctx, m, x));
++    for (int l = 0; l < ALIGN_LAYERS; l++) {
++        const AlignLayer *   ly = &m->layers[l];
++        struct ggml_tensor * h  = mert_layer_norm(ctx, x, ly->ln1_w, ly->ln1_b, ALIGN_EPS);
++        x                       = ggml_add(ctx, x, align_attn(ctx, ly, h, m->use_flash_attn));
++        h                       = mert_layer_norm(ctx, x, ly->ln2_w, ly->ln2_b, ALIGN_EPS);
++        h                       = ggml_gelu_erf(ctx, mert_linear(ctx, ly->fc1_w, ly->fc1_b, h));
++        x                       = ggml_add(ctx, x, mert_linear(ctx, ly->fc2_w, ly->fc2_b, h));
++    }
++    x = mert_linear(ctx, m->head_w, m->head_b, mert_layer_norm(ctx, x, m->norm_w, m->norm_b, ALIGN_EPS));
++    ggml_set_output(x);
++    ggml_build_forward_expand(gf, x);
++    if (!ggml_backend_sched_alloc_graph(m->sched, gf)) {
++        fprintf(stderr, "[Aligner] FATAL: graph alloc failed\n");
++        return false;
++    }
++    ggml_backend_tensor_set(in, wave.data(), 0, wave.size() * sizeof(float));
++    if (ggml_backend_sched_graph_compute(m->sched, gf) != GGML_STATUS_SUCCESS) {
++        fprintf(stderr, "[Aligner] FATAL: graph compute failed\n");
++        return false;
++    }
++    const int letters = (int) x->ne[0], frames = (int) x->ne[1];
++    size_t    at      = out->size();
++    out->resize(at + (size_t) letters * frames);
++    ggml_backend_tensor_get(x, out->data() + at, 0, (size_t) letters * frames * sizeof(float));
++    for (float * row = out->data() + at; row < out->data() + out->size(); row += letters) {
++        double most = row[0], total = 0.0;
++        for (int i = 1; i < letters; i++) {
++            most = fmax(most, row[i]);
++        }
++        for (int i = 0; i < letters; i++) {
++            total += exp(row[i] - most);
++        }
++        const double base = most + log(total);
++        for (int i = 0; i < letters; i++) {
++            row[i] = (float) (row[i] - base);
++        }
++    }
++    return true;
++}
++
++// The windows [start, stop) of a recording at 16 kHz mono, one after the other
++static bool align_listen(Aligner *                                 m,
++                         const std::vector<float> &                audio,
++                         const std::vector<std::pair<int, int>> & windows,
++                         std::vector<float> *                      out,
++                         bool (*cancelled)(void *),
++                         void * cancel_data) {
++    Timer timer;
++    for (const auto & w : windows) {
++        if (cancelled && cancelled(cancel_data)) {
++            return false;
++        }
++        if (w.first < 0 || w.second > (int) audio.size() || w.second - w.first < ALIGN_LEAST) {
++            fprintf(stderr, "[Aligner] FATAL: window %d to %d of %zu samples\n", w.first, w.second, audio.size());
++            return false;
++        }
++        if (!align_window(m, audio.data() + w.first, w.second - w.first, out)) {
++            return false;
++        }
++    }
++    fprintf(stderr, "[Aligner] %zu windows of %.1f s of audio, %.0f ms\n", windows.size(),
++            (double) audio.size() / ALIGN_SAMPLE_RATE, timer.ms());
++    return true;
++}
+diff --git a/src/model-store.cpp b/src/model-store.cpp
+index 9470a8f..61fb7ea 100644
+--- a/src/model-store.cpp
++++ b/src/model-store.cpp
+@@ -33,7 +33,17 @@ enum ModelGroup {
+ };
+ 
+ static ModelGroup group_of(ModelKind kind) {
+-    return kind == MODEL_LM ? GROUP_AR : (kind == MODEL_SS2 || kind == MODEL_ATOK ? GROUP_TRANSCRIBE : GROUP_SYNTH);
++    switch (kind) {
++        case MODEL_LM:
++            return GROUP_AR;
++        case MODEL_SS2:
++        case MODEL_ATOK:
++        case MODEL_ALIGN:
++        case MODEL_SEPARATE:
++            return GROUP_TRANSCRIBE;
++        default:
++            return GROUP_SYNTH;
++    }
+ }
+ 
+ struct ModelKeyHash {
+@@ -259,6 +269,16 @@ static void del_atok(void * p) {
+     delete static_cast<AudioTokenizer *>(p);
+ }
+ 
++static void del_align(void * p) {
++    align_free(static_cast<Aligner *>(p));
++    delete static_cast<Aligner *>(p);
++}
++
++static void del_separate(void * p) {
++    sep_free(static_cast<Separator *>(p));
++    delete static_cast<Separator *>(p);
++}
++
+ // Weight buffer size helpers: the two halves expose a WeightCtx at
+ // m->wctx.buffer, the VAE exposes m->buf directly.
+ static size_t bytes_of_lm(const Qwen3LM * m) {
+@@ -390,6 +410,41 @@ AudioTokenizer * store_require_atok(ModelStore * s, const ModelKey & k) {
+     return m;
+ }
+ 
++Aligner * store_require_align(ModelStore * s, const ModelKey & k) {
++    if (auto * hit = cache_hit<Aligner>(s, k)) {
++        return hit;
++    }
++    if (strict(s)) {
++        evict_conflicts(s, k);
++    }
++    Timer     t;
++    Aligner * m = new Aligner();
++    if (!align_load(m, k.path.c_str())) {
++        delete m;
++        return nullptr;
++    }
++    install_entry(s, k, m, m->wctx.buffer ? ggml_backend_buffer_get_size(m->wctx.buffer) : 0, "ALIGN", del_align);
++    fprintf(stderr, "[Store] Load ALIGN: %.0f ms\n", t.ms());
++    return m;
++}
++
++Separator * store_require_separate(ModelStore * s, const ModelKey & k) {
++    if (auto * hit = cache_hit<Separator>(s, k)) {
++        return hit;
++    }
++    if (strict(s)) {
++        evict_conflicts(s, k);
++    }
++    Separator * m = new Separator();
++    if (!sep_load(m, k.path.c_str())) {
++        delete m;
++        return nullptr;
++    }
++    // Its models come later, one by one
++    install_entry(s, k, m, 0, "SEPARATE", del_separate);
++    return m;
++}
++
+ void store_release(ModelStore * s, void * handle) {
+     if (!s || !handle) {
+         return;
+diff --git a/src/model-store.h b/src/model-store.h
+index 1e694f6..233872a 100644
+--- a/src/model-store.h
++++ b/src/model-store.h
+@@ -19,7 +19,7 @@
+ //       groups, not single modules:
+ //         AR         = { LM }        the score and semantic stages
+ //         SYNTH      = { NAR, VAE, VAE_ENC } the flow matching, the decode, the encode
+-//         TRANSCRIBE = { SS2, ATOK } the heads that listen to a recording
++//         TRANSCRIBE = { SS2, ATOK, ALIGN, SEPARATE } what listens to a recording
+ //       Modules in the same group coexist freely. A require from another
+ //       group evicts every idle module of the resident group.
+ //
+@@ -53,10 +53,12 @@
+ //   serializes GPU work on one worker; HTTP handlers never touch the
+ //   store. Adding a second worker requires adding a mutex here first.
+ 
++#include "aligner.h"
+ #include "audio-tokenizer.h"
+ #include "bpe.h"
+ #include "nar.h"
+ #include "qwen3-lm.h"
++#include "separator.h"
+ #include "sheetsage.h"
+ #include "vae-enc.h"
+ #include "vae.h"
+@@ -74,6 +76,8 @@ enum ModelKind {
+     MODEL_VAE_ENC,  // VAEEncoder from the same VAE GGUF
+     MODEL_SS2,      // SheetSage2 from the transcriber GGUF
+     MODEL_ATOK,     // AudioTokenizer from the audio tokenizer GGUF
++    MODEL_ALIGN,    // Aligner from its GGUF
++    MODEL_SEPARATE, // Separator from its GGUF, each of its models loaded when it is wanted
+ };
+ 
+ struct ModelKey {
+@@ -111,6 +115,8 @@ VAEGGML *        store_require_vae(ModelStore * s, const ModelKey & k);
+ VAEEncoder *     store_require_vae_enc(ModelStore * s, const ModelKey & k);
+ SheetSage2 *     store_require_ss2(ModelStore * s, const ModelKey & k);
+ AudioTokenizer * store_require_atok(ModelStore * s, const ModelKey & k);
++Aligner *        store_require_align(ModelStore * s, const ModelKey & k);
++Separator *      store_require_separate(ModelStore * s, const ModelKey & k);
+ 
+ // Release decrements the refcount for the module behind this handle.
+ // Pass exactly the pointer returned by require. After release, the pointer
+diff --git a/src/pipeline.h b/src/pipeline.h
+index 3f10cac..f6a5479 100644
+--- a/src/pipeline.h
++++ b/src/pipeline.h
+@@ -335,6 +335,41 @@ static bool pipeline_tokenize(Yue2Pipeline *     p,
+     return true;
+ }
+ 
++// A recording at 16 kHz mono to the log probability of every letter in each
++// frame of its windows. The aligner holds the GPU for the call like the others.
++static bool pipeline_align(Yue2Pipeline *                           p,
++                           const std::string &                      path,
++                           const std::vector<float> &               audio,
++                           const std::vector<std::pair<int, int>> & windows,
++                           std::vector<float> *                     out,
++                           bool (*cancelled)(void *),
++                           void * cancel_data) {
++    Aligner * m = store_require_align(p->store, { MODEL_ALIGN, path, {} });
++    if (!m) {
++        return false;
++    }
++    ModelHandle hold(p->store, m);
++    m->use_flash_attn = m->use_flash_attn && !p->params.no_fa;
++    return align_listen(m, audio, windows, out, cancelled, cancel_data);
++}
++
++// A recording, interleaved stereo at 44.1 kHz, to the sources asked for
++static bool pipeline_separate(Yue2Pipeline *                    p,
++                              const std::string &               path,
++                              const std::vector<float> &        audio,
++                              const std::vector<std::string> &  sources,
++                              std::vector<std::vector<float>> * out,
++                              bool (*cancelled)(void *),
++                              void * cancel_data) {
++    Separator * m = store_require_separate(p->store, { MODEL_SEPARATE, path, {} });
++    if (!m) {
++        return false;
++    }
++    ModelHandle hold(p->store, m);
++    m->use_flash_attn = m->use_flash_attn && !p->params.no_fa;
++    return sep_separate(m, audio, sources, out, cancelled, cancel_data);
++}
++
+ // Whatever way a job ends, its halves take turns on the card again
+ struct ShareScope {
+     ModelStore * store;
+diff --git a/src/separator.h b/src/separator.h
+new file mode 100644
+index 0000000..8a47135
+--- /dev/null
++++ b/src/separator.h
+@@ -0,0 +1,731 @@
++#pragma once
++// separator.h: a recording taken apart into its voices and instruments
++//
++// Hybrid Transformer Demucs (htdemucs and its fine-tuned and six stem forms).
++// Stereo at 44.1 kHz is cut into overlapping segments of 7.8 s. Each goes
++// through two U-Nets side by side, one over the spectrogram and one over the
++// samples, which read each other in five transformer layers at the bottom, and
++// every source is the sum of what the two make of it. The transforms to and
++// from the spectrogram run on the host, the networks on the backend.
++//
++// Activations are [C, L, B]: the channel on ne0, the axis a convolution runs
++// along on ne1, and what it runs over as a batch on ne2. Every convolution is
++// then a matmul over frames laid side by side, in F32 on every backend, which
++// the converter has laid the weights out for. A stride of 4 with a kernel of 8
++// is two such matmuls, one for each half of the kernel.
++//
++// A file can hold several models that each give some of the sources: the
++// fine-tuned form is four, one a source. Only the ones asked for are loaded.
++
++#include "adapter.h"
++#include "aligner.h"
++#include "backend.h"
++#include "graph-arena.h"
++#include "mert.h"
++#include "timer.h"
++
++#include <algorithm>
++#include <cmath>
++#include <cstdio>
++#include <memory>
++#include <string>
++#include <vector>
++
++#ifndef M_PI
++#    define M_PI 3.14159265358979323846
++#endif
++
++#define SEP_SAMPLE_RATE 44100
++#define SEP_DEPTH       4
++#define SEP_LAYERS      5
++#define SEP_HEADS       8
++#define SEP_FFT         4096
++#define SEP_HOP         1024
++#define SEP_BINS        2048
++#define SEP_EPS         1e-5f
++#define SEP_GRAPH_NODES 4096
++
++struct SepDConv {
++    struct ggml_tensor *in_w, *in_b, *n1_w, *n1_b, *out_w, *out_b, *n2_w, *n2_b, *scale;
++};
++
++// One level of a U-Net. tap_a and tap_b are the halves of the kernel, rw the
++// rewrite: one matrix on the way down, and on the way up one for each of the
++// three bins (or the one row of samples) it reads.
++struct SepLevel {
++    struct ggml_tensor *tap_a, *tap_b, *bias, *rw[3], *rw_b;
++    SepDConv            dconv[2];
++};
++
++struct SepLayer {
++    struct ggml_tensor *n1_w, *n1_b, *nk_w, *nk_b, *q_w, *q_b, *k_w, *k_b, *v_w, *v_b, *o_w, *o_b, *g1;
++    struct ggml_tensor *n2_w, *n2_b, *fc1_w, *fc1_b, *fc2_w, *fc2_b, *g2, *out_w, *out_b;
++};
++
++// The levels and layers of one branch: [0] the spectrogram, [1] the samples
++struct SepBranch {
++    SepLevel down[SEP_DEPTH], up[SEP_DEPTH];
++    struct ggml_tensor *wide_w, *wide_b, *slim_w, *slim_b;  // to the transformer's width and back, or none
++    struct ggml_tensor *in_w, *in_b;
++    SepLayer layers[SEP_LAYERS];
++};
++
++struct SepModel {
++    SepBranch            branch[2];
++    struct ggml_tensor * bins;  // [C, F / 4], what each bin adds after the first level
++    WeightCtx            wctx;
++};
++
++struct Separator {
++    std::vector<std::string>      sources;
++    std::vector<std::vector<int>> gives;  // the sources each model of the file gives
++    int                           segment;
++    std::string                   path;
++
++    std::vector<std::unique_ptr<SepModel>> models;  // null until asked for
++
++    ggml_backend_t       backend;
++    ggml_backend_t       cpu_backend;
++    ggml_backend_sched_t sched;
++    bool                 use_flash_attn;
++    GraphArena           arena;
++    std::vector<float>   window, cosine, sine;
++};
++
++static bool sep_load(Separator * m, const char * gguf_path) {
++    m->path      = gguf_path;
++    GGUFModel gf = {};
++    if (!gf_load(&gf, gguf_path)) {
++        fprintf(stderr, "[Separator] FATAL: cannot load %s\n", gguf_path);
++        return false;
++    }
++    const char * json = gf_get_str(gf, "separator.config_json");
++    yyjson_doc * doc  = yyjson_read(json, strlen(json), 0);
++    yyjson_val * root = doc ? yyjson_doc_get_root(doc) : NULL;
++    size_t       i, n, j, k;
++    yyjson_val * item, *one;
++    yyjson_arr_foreach(yyjson_obj_get(root, "sources"), i, n, item) {
++        m->sources.push_back(yyjson_get_str(item));
++    }
++    yyjson_arr_foreach(yyjson_obj_get(root, "gives"), i, n, item) {
++        m->gives.push_back({});
++        yyjson_arr_foreach(item, j, k, one) {
++            m->gives.back().push_back(yyjson_get_int(one));
++        }
++    }
++    m->segment = yyjson_get_int(yyjson_obj_get(root, "segment"));
++    yyjson_doc_free(doc);
++    gf_close(&gf);
++    if (m->sources.empty() || m->gives.empty() || m->segment < SEP_FFT) {
++        fprintf(stderr, "[Separator] FATAL: %s has no config of a separator\n", gguf_path);
++        return false;
++    }
++    m->models.resize(m->gives.size());
++
++    BackendPair bp    = backend_init("Separator");
++    m->backend        = bp.backend;
++    m->cpu_backend    = bp.cpu_backend;
++    m->sched          = backend_sched_new(bp, SEP_GRAPH_NODES);
++    m->use_flash_attn = bp.has_gpu;
++    for (int t = 0; t < SEP_FFT; t++) {
++        m->window.push_back((float) (0.5 - 0.5 * cos(2.0 * M_PI * t / SEP_FFT)));
++    }
++    for (int t = 0; t < SEP_FFT / 2; t++) {
++        m->cosine.push_back((float) cos(2.0 * M_PI * t / SEP_FFT));
++        m->sine.push_back((float) -sin(2.0 * M_PI * t / SEP_FFT));
++    }
++    return graph_arena_init(&m->arena, SEP_GRAPH_NODES);
++}
++
++static void sep_free(Separator * m) {
++    graph_arena_free(&m->arena);
++    for (auto & one : m->models) {
++        if (one) {
++            wctx_free(&one->wctx);
++        }
++    }
++    if (m->sched) {
++        ggml_backend_sched_free(m->sched);
++    }
++    backend_release(m->backend, m->cpu_backend);
++}
++
++// Load one model of the file, its weights as F32: F16 would have the backend
++// round what it multiplies them with as well
++static bool sep_load_model(Separator * m, int which) {
++    if (m->models[(size_t) which]) {
++        return true;
++    }
++    Timer     timer;
++    GGUFModel gf = {};
++    if (!gf_load(&gf, m->path.c_str())) {
++        return false;
++    }
++    auto        out = std::make_unique<SepModel>();
++    std::string p   = "m" + std::to_string(which) + ".";
++    WeightCtx * w   = &out->wctx;
++    wctx_init(w, 1024);
++    auto get = [&](const std::string & name) {
++        return gf_load_tensor_f32(w, gf, p + name);
++    };
++    auto maybe = [&](const std::string & name) {
++        return gguf_find_tensor(gf.gguf, (p + name).c_str()) < 0 ? NULL : get(name);
++    };
++    out->bins = get("bins");
++    for (int b = 0; b < 2; b++) {
++        SepBranch * br = &out->branch[b];
++        std::string q  = b ? "t." : "f.";
++        for (int up = 0; up < 2; up++) {
++            for (int l = 0; l < SEP_DEPTH; l++) {
++                SepLevel *  lv = up ? &br->up[l] : &br->down[l];
++                std::string r  = q + (up ? "up." : "down.") + std::to_string(l) + ".";
++                lv->tap_a      = get(r + "a");
++                lv->tap_b      = get(r + "b");
++                lv->bias       = get(r + "bias");
++                lv->rw_b       = get(r + "rw.bias");
++                for (int j = 0; j < 3; j++) {
++                    lv->rw[j] = maybe(r + "rw." + std::to_string(j));
++                }
++                for (int d = 0; d < 2; d++) {
++                    SepDConv *  dc = &lv->dconv[d];
++                    std::string s  = r + "dconv." + std::to_string(d) + ".";
++                    dc->in_w       = get(s + "in.weight");
++                    dc->in_b       = get(s + "in.bias");
++                    dc->n1_w       = get(s + "n1.weight");
++                    dc->n1_b       = get(s + "n1.bias");
++                    dc->out_w      = get(s + "out.weight");
++                    dc->out_b      = get(s + "out.bias");
++                    dc->n2_w       = get(s + "n2.weight");
++                    dc->n2_b       = get(s + "n2.bias");
++                    dc->scale      = get(s + "scale");
++                }
++            }
++        }
++        br->wide_w = maybe(q + "wide.weight");
++        br->wide_b = maybe(q + "wide.bias");
++        br->slim_w = maybe(q + "slim.weight");
++        br->slim_b = maybe(q + "slim.bias");
++        br->in_w   = get(q + "in.weight");
++        br->in_b   = get(q + "in.bias");
++        for (int l = 0; l < SEP_LAYERS; l++) {
++            SepLayer *  ly = &br->layers[l];
++            std::string r  = q + "layers." + std::to_string(l) + ".";
++            auto        both = [&](const char * name, struct ggml_tensor ** weight, struct ggml_tensor ** bias) {
++                *weight = get(r + name + ".weight");
++                *bias   = get(r + name + ".bias");
++            };
++            both("n1", &ly->n1_w, &ly->n1_b);
++            if (l % 2) {
++                both("nk", &ly->nk_w, &ly->nk_b);
++            }
++            both("q", &ly->q_w, &ly->q_b);
++            both("k", &ly->k_w, &ly->k_b);
++            both("v", &ly->v_w, &ly->v_b);
++            both("o", &ly->o_w, &ly->o_b);
++            both("n2", &ly->n2_w, &ly->n2_b);
++            both("fc1", &ly->fc1_w, &ly->fc1_b);
++            both("fc2", &ly->fc2_w, &ly->fc2_b);
++            both("out", &ly->out_w, &ly->out_b);
++            ly->g1 = get(r + "g1");
++            ly->g2 = get(r + "g2");
++        }
++    }
++    bool ok = wctx_alloc(w, m->backend);
++    gf_close(&gf);
++    if (!ok) {
++        return false;
++    }
++    m->models[(size_t) which] = std::move(out);
++    fprintf(stderr, "[Separator] Load model %d: %.0f ms\n", which, timer.ms());
++    return true;
++}
++
++// graph pieces
++
++// One scale for everything a batch holds, and a weight for every channel
++static struct ggml_tensor * sep_group_norm(struct ggml_context * ctx,
++                                           struct ggml_tensor *  x,
++                                           struct ggml_tensor *  w,
++                                           struct ggml_tensor *  b) {
++    struct ggml_tensor * y = ggml_norm(ctx, ggml_reshape_2d(ctx, x, x->ne[0] * x->ne[1], x->ne[2]), SEP_EPS);
++    y                      = ggml_reshape_3d(ctx, y, x->ne[0], x->ne[1], x->ne[2]);
++    return ggml_add(ctx, ggml_mul(ctx, y, w), b);
++}
++
++// The first half of the channels gated by the second
++static struct ggml_tensor * sep_glu(struct ggml_context * ctx, struct ggml_tensor * x) {
++    const int64_t        C = x->ne[0] / 2;
++    struct ggml_tensor * a = ggml_view_3d(ctx, x, C, x->ne[1], x->ne[2], x->nb[1], x->nb[2], 0);
++    struct ggml_tensor * g = ggml_view_3d(ctx, x, C, x->ne[1], x->ne[2], x->nb[1], x->nb[2], (size_t) C * x->nb[0]);
++    return ggml_mul(ctx, ggml_cont(ctx, a), ggml_sigmoid(ctx, ggml_cont(ctx, g)));
++}
++
++static struct ggml_tensor * sep_swap(struct ggml_context * ctx, struct ggml_tensor * x) {
++    return ggml_cont(ctx, ggml_permute(ctx, x, 0, 2, 1, 3));
++}
++
++// Each frame with the one before and the one after it, step apart: [C, L, B] -> [3 C, L, B]
++static struct ggml_tensor * sep_three(struct ggml_context * ctx, struct ggml_tensor * x, int step) {
++    struct ggml_tensor * xp  = ggml_pad_ext(ctx, x, 0, 0, step, step, 0, 0, 0, 0);
++    struct ggml_tensor * out = NULL;
++    for (int j = 0; j < 3; j++) {
++        struct ggml_tensor * v = ggml_cont(
++            ctx, ggml_view_3d(ctx, xp, x->ne[0], x->ne[1], x->ne[2], xp->nb[1], xp->nb[2], (size_t) (j * step) * xp->nb[1]));
++        out = out ? ggml_concat(ctx, out, v, 0) : v;
++    }
++    return out;
++}
++
++static struct ggml_tensor * sep_dconv(struct ggml_context * ctx, const SepLevel * lv, struct ggml_tensor * x) {
++    for (int d = 0; d < 2; d++) {
++        const SepDConv *     dc = &lv->dconv[d];
++        struct ggml_tensor * h  = mert_linear(ctx, dc->in_w, dc->in_b, sep_three(ctx, x, 1 << d));
++        h                       = ggml_gelu_erf(ctx, sep_group_norm(ctx, h, dc->n1_w, dc->n1_b));
++        h                       = mert_linear(ctx, dc->out_w, dc->out_b, h);
++        h                       = sep_glu(ctx, sep_group_norm(ctx, h, dc->n2_w, dc->n2_b));
++        x                       = ggml_add(ctx, x, ggml_mul(ctx, h, dc->scale));
++    }
++    return x;
++}
++
++// A level down: [C, L, B] -> [C', L / 4, B]. over is set for the spectrogram,
++// whose inner convolutions run over time and not over its bins.
++static struct ggml_tensor * sep_down(struct ggml_context * ctx,
++                                     const SepLevel *      lv,
++                                     struct ggml_tensor *  x,
++                                     bool                  over) {
++    if (x->ne[1] % 4) {
++        x = ggml_pad_ext(ctx, x, 0, 0, 0, (int) (4 - x->ne[1] % 4), 0, 0, 0, 0);
++    }
++    const int64_t        C = x->ne[0], L = x->ne[1] / 4, B = x->ne[2];
++    struct ggml_tensor * r = ggml_reshape_3d(ctx, ggml_pad_ext(ctx, x, 0, 0, 2, 2, 0, 0, 0, 0), 4 * C, L + 1, B);
++    struct ggml_tensor * a = ggml_cont(ctx, ggml_view_3d(ctx, r, 4 * C, L, B, r->nb[1], r->nb[2], 0));
++    struct ggml_tensor * b = ggml_cont(ctx, ggml_view_3d(ctx, r, 4 * C, L, B, r->nb[1], r->nb[2], r->nb[1]));
++    struct ggml_tensor * y = ggml_add(ctx, ggml_mul_mat(ctx, lv->tap_a, a), ggml_mul_mat(ctx, lv->tap_b, b));
++    y                      = ggml_gelu_erf(ctx, ggml_add(ctx, y, lv->bias));
++    y                      = over ? sep_swap(ctx, sep_dconv(ctx, lv, sep_swap(ctx, y))) : sep_dconv(ctx, lv, y);
++    return sep_glu(ctx, mert_linear(ctx, lv->rw[0], lv->rw_b, y));
++}
++
++// A level up, to length along the axis: [C, L, B] -> [C', length, B]
++static struct ggml_tensor * sep_up(struct ggml_context * ctx,
++                                   const SepLevel *      lv,
++                                   struct ggml_tensor *  x,
++                                   struct ggml_tensor *  skip,
++                                   int64_t               length,
++                                   bool                  over,
++                                   bool                  last) {
++    x                      = ggml_add(ctx, x, skip);
++    const int64_t        C = x->ne[0], L = x->ne[1], B = x->ne[2];
++    struct ggml_tensor * y = NULL;
++    if (over) {
++        // Three bins by three frames: the frames side by side, a matrix for each bin
++        struct ggml_tensor * xp = ggml_pad_ext(ctx, x, 0, 0, 1, 1, 1, 1, 0, 0);
++        for (int f = 0; f < 3; f++) {
++            struct ggml_tensor * side = NULL;
++            for (int t = 0; t < 3; t++) {
++                struct ggml_tensor * v = ggml_cont(ctx, ggml_view_3d(ctx, xp, C, L, B, xp->nb[1], xp->nb[2],
++                                                                     (size_t) f * xp->nb[1] + (size_t) t * xp->nb[2]));
++                side                   = side ? ggml_concat(ctx, side, v, 0) : v;
++            }
++            struct ggml_tensor * part = ggml_mul_mat(ctx, lv->rw[f], side);
++            y                         = y ? ggml_add(ctx, y, part) : part;
++        }
++    } else {
++        y = ggml_mul_mat(ctx, lv->rw[0], sep_three(ctx, x, 1));
++    }
++    y = sep_glu(ctx, ggml_add(ctx, y, lv->rw_b));
++    y = over ? sep_swap(ctx, sep_dconv(ctx, lv, sep_swap(ctx, y))) : sep_dconv(ctx, lv, y);
++
++    // Every frame gives eight, the last four of them added to the next one's first
++    struct ggml_tensor * a = ggml_pad_ext(ctx, ggml_mul_mat(ctx, lv->tap_a, y), 0, 0, 0, 1, 0, 0, 0, 0);
++    struct ggml_tensor * b = ggml_pad_ext(ctx, ggml_mul_mat(ctx, lv->tap_b, y), 0, 0, 1, 0, 0, 0, 0, 0);
++    struct ggml_tensor * s = ggml_add(ctx, a, b);
++    s                      = ggml_reshape_3d(ctx, s, s->ne[0] / 4, 4 * (L + 1), B);
++    s                      = ggml_cont(ctx, ggml_view_3d(ctx, s, s->ne[0], length, B, s->nb[1], s->nb[2], 2 * s->nb[1]));
++    s                      = ggml_add(ctx, s, lv->bias);
++    return last ? s : ggml_gelu_erf(ctx, s);
++}
++
++// A transformer layer of one branch, reading the other one when given: [d, S]
++static struct ggml_tensor * sep_layer(struct ggml_context * ctx,
++                                      const SepLayer *      l,
++                                      struct ggml_tensor *  x,
++                                      struct ggml_tensor *  other,
++                                      bool                  flash) {
++    const int64_t        d = x->ne[0], D = d / SEP_HEADS;
++    struct ggml_tensor * h     = mert_layer_norm(ctx, x, l->n1_w, l->n1_b, SEP_EPS);
++    struct ggml_tensor * from  = other ? mert_layer_norm(ctx, other, l->nk_w, l->nk_b, SEP_EPS) : h;
++    auto                 split = [&](struct ggml_tensor * w, struct ggml_tensor * b, struct ggml_tensor * of) {
++        struct ggml_tensor * t = ggml_reshape_3d(ctx, mert_linear(ctx, w, b, of), D, SEP_HEADS, of->ne[1]);
++        return ggml_cont(ctx, ggml_permute(ctx, t, 0, 2, 1, 3));
++    };
++    struct ggml_tensor * q     = split(l->q_w, l->q_b, h);
++    struct ggml_tensor * k     = split(l->k_w, l->k_b, from);
++    struct ggml_tensor * v     = split(l->v_w, l->v_b, from);
++    float                scale = 1.0f / sqrtf((float) D);
++    struct ggml_tensor * out;
++    if (flash) {
++        out = ggml_flash_attn_ext(ctx, q, ggml_cast(ctx, k, GGML_TYPE_F16), ggml_cast(ctx, v, GGML_TYPE_F16), NULL,
++                                  scale, 0.0f, 0.0f);
++        ggml_prec_set_acc(out, GGML_PREC_F32);
++    } else {
++        struct ggml_tensor * scores = ggml_soft_max_ext(ctx, ggml_mul_mat(ctx, k, q), NULL, scale, 0.0f);
++        struct ggml_tensor * vt     = ggml_cont(ctx, ggml_transpose(ctx, v));
++        out                         = ggml_cont(ctx, ggml_permute(ctx, ggml_mul_mat(ctx, vt, scores), 0, 2, 1, 3));
++    }
++    out = mert_linear(ctx, l->o_w, l->o_b, ggml_reshape_2d(ctx, out, d, x->ne[1]));
++    x   = ggml_add(ctx, x, ggml_mul(ctx, out, l->g1));
++    h   = mert_layer_norm(ctx, x, l->n2_w, l->n2_b, SEP_EPS);
++    h   = mert_linear(ctx, l->fc2_w, l->fc2_b, ggml_gelu_erf(ctx, mert_linear(ctx, l->fc1_w, l->fc1_b, h)));
++    x   = ggml_add(ctx, x, ggml_mul(ctx, h, l->g2));
++    return ggml_reshape_2d(ctx, sep_group_norm(ctx, x, l->out_w, l->out_b), d, x->ne[1]);
++}
++
++// Where each step of the transformer is: over time for the samples, and for
++// the spectrogram half of the channels over time and half over the bins
++static void sep_positions(int d, int F, int T, int S, std::vector<float> * spec, std::vector<float> * wave) {
++    spec->assign((size_t) d * F * T, 0.0f);
++    wave->assign((size_t) d * S, 0.0f);
++    for (int t = 0; t < T; t++) {
++        for (int f = 0; f < F; f++) {
++            float * at = spec->data() + ((size_t) t * F + f) * d;
++            for (int i = 0; i < d / 4; i++) {
++                double rate       = exp(-log(10000.0) * (2 * i) / (d / 2));
++                at[2 * i]         = (float) sin(t * rate);
++                at[2 * i + 1]     = (float) cos(t * rate);
++                at[d / 2 + 2 * i] = (float) sin(f * rate);
++                at[d / 2 + 2 * i + 1] = (float) cos(f * rate);
++            }
++        }
++    }
++    for (int s = 0; s < S; s++) {
++        for (int i = 0; i < d / 2; i++) {
++            double phase                          = s / pow(10000.0, (double) i / (d / 2 - 1));
++            (*wave)[(size_t) s * d + i]         = (float) cos(phase);
++            (*wave)[(size_t) s * d + d / 2 + i] = (float) sin(phase);
++        }
++    }
++}
++
++// The transforms, both channels through one complex FFT
++
++static void sep_fft(const Separator * m, float * re, float * im) {
++    for (int i = 1, j = 0; i < SEP_FFT; i++) {
++        int bit = SEP_FFT >> 1;
++        for (; j & bit; bit >>= 1) {
++            j ^= bit;
++        }
++        j ^= bit;
++        if (i < j) {
++            std::swap(re[i], re[j]);
++            std::swap(im[i], im[j]);
++        }
++    }
++    for (int len = 2; len <= SEP_FFT; len <<= 1) {
++        const int half = len / 2, step = SEP_FFT / len;
++        for (int i = 0; i < SEP_FFT; i += len) {
++            for (int j = 0; j < half; j++) {
++                const float c = m->cosine[(size_t) (j * step)], s = m->sine[(size_t) (j * step)];
++                const int   a = i + j, b = a + half;
++                const float xr = re[b] * c - im[b] * s, xi = re[b] * s + im[b] * c;
++                re[b] = re[a] - xr;
++                im[b] = im[a] - xi;
++                re[a] += xr;
++                im[a] += xi;
++            }
++        }
++    }
++}
++
++// Reflects an index that runs off either end of n samples
++static int sep_reflect(int i, int n) {
++    i = i < 0 ? -i : i;
++    return i >= n ? 2 * (n - 1) - i : i;
++}
++
++// A segment [2, n] to its spectrogram [4, bins, T]: left and right, real and imaginary
++static void sep_spectrogram(const Separator * m, const float * x, int n, int T, float * out) {
++    const int pad = SEP_HOP / 2 * 3, whole = T * SEP_HOP + 2 * pad;
++    adapter_share(T, [&](auto & next) {
++        std::vector<float> re(SEP_FFT), im(SEP_FFT);
++        for (int64_t t = next(); t < T; t = next()) {
++            // Two frames more on the left are made and dropped, as the padding has it
++            const int start = ((int) t + 2) * SEP_HOP - SEP_FFT / 2;
++            for (int i = 0; i < SEP_FFT; i++) {
++                const int at = sep_reflect(sep_reflect(start + i, whole) - pad, n);
++                re[(size_t) i] = x[2 * at] * m->window[(size_t) i];
++                im[(size_t) i] = x[2 * at + 1] * m->window[(size_t) i];
++            }
++            sep_fft(m, re.data(), im.data());
++            float * to = out + (size_t) t * SEP_BINS * 4;
++            for (int f = 0; f < SEP_BINS; f++, to += 4) {
++                const int   g  = (SEP_FFT - f) % SEP_FFT;
++                const float k  = 0.5f / 64.0f;  // half of the pair, over the root of the FFT's size
++                to[0]          = (re[(size_t) f] + re[(size_t) g]) * k;
++                to[1]          = (im[(size_t) f] - im[(size_t) g]) * k;
++                to[2]          = (im[(size_t) f] + im[(size_t) g]) * k;
++                to[3]          = (re[(size_t) g] - re[(size_t) f]) * k;
++            }
++        }
++    });
++}
++
++// And back, [4, bins, T] added to a segment [2, n]
++static void sep_samples(const Separator * m, const float * spec, int T, int n, float * out) {
++    const int          pad = SEP_HOP / 2 * 3;
++    std::vector<float> frames((size_t) T * 2 * SEP_FFT);
++    adapter_share(T, [&](auto & next) {
++        for (int64_t t = next(); t < T; t = next()) {
++            float *       re = frames.data() + (size_t) t * 2 * SEP_FFT, *im = re + SEP_FFT;
++            const float * at = spec + (size_t) t * SEP_BINS * 4;
++            // re + i im is left + i right, and the inverse is the transform with the two changed over
++            re[0]            = at[0];
++            im[0]            = at[2];
++            re[SEP_FFT / 2] = im[SEP_FFT / 2] = 0.0f;
++            for (int f = 1; f < SEP_BINS; f++) {
++                const float * v = at + 4 * f;
++                re[f]           = v[0] - v[3];
++                im[f]           = v[1] + v[2];
++                re[SEP_FFT - f] = v[0] + v[3];
++                im[SEP_FFT - f] = v[2] - v[1];
++            }
++            sep_fft(m, im, re);
++            for (int i = 0; i < SEP_FFT; i++) {
++                // 64 for the normalized transform, 1 / size for the inverse, 1.5 what the windows sum to
++                const float k = m->window[(size_t) i] * (64.0f / SEP_FFT / 1.5f);
++                re[i] *= k;
++                im[i] *= k;
++            }
++        }
++    });
++    for (int t = 0; t < T; t++) {
++        const float * re = frames.data() + (size_t) t * 2 * SEP_FFT, *im = re + SEP_FFT;
++        const int     start = (t + 2) * SEP_HOP - SEP_FFT / 2 - pad;
++        for (int i = std::max(0, -start); i < SEP_FFT && start + i < n; i++) {
++            out[2 * (start + i)] += re[i];
++            out[2 * (start + i) + 1] += im[i];
++        }
++    }
++}
++
++// Mean and standard deviation, of a sample as torch has it
++static void sep_level(const float * x, size_t n, float * mean, float * deviation) {
++    double sum = 0.0, sq = 0.0;
++    for (size_t i = 0; i < n; i++) {
++        sum += x[i];
++    }
++    const double middle = sum / (double) n;
++    for (size_t i = 0; i < n; i++) {
++        sq += (x[i] - middle) * (x[i] - middle);
++    }
++    *mean      = (float) middle;
++    *deviation = (float) sqrt(sq / (double) (n - 1));
++}
++
++// One segment [2, segment] to the sources of one model that are wanted, each
++// [2, segment], one after the other in out
++static bool sep_segment(Separator *              m,
++                        const SepModel *         model,
++                        const std::vector<float> & x,
++                        const std::vector<int> & wanted,
++                        std::vector<float> *     out) {
++    const int          n = m->segment, T = (n + SEP_HOP - 1) / SEP_HOP;
++    std::vector<float> spec((size_t) 4 * SEP_BINS * T);
++    sep_spectrogram(m, x.data(), n, T, spec.data());
++    float mean[2], dev[2];
++    sep_level(spec.data(), spec.size(), &mean[0], &dev[0]);
++    sep_level(x.data(), x.size(), &mean[1], &dev[1]);
++    std::vector<float> wave(x);
++    for (float & v : spec) {
++        v = (v - mean[0]) / (SEP_EPS + dev[0]);
++    }
++    for (float & v : wave) {
++        v = (v - mean[1]) / (SEP_EPS + dev[1]);
++    }
++
++    ggml_backend_sched_reset(m->sched);
++    struct ggml_context * ctx   = graph_arena_begin(&m->arena);
++    struct ggml_cgraph *  gf    = ggml_new_graph_custom(ctx, SEP_GRAPH_NODES, false);
++    struct ggml_tensor *  in[2] = { ggml_new_tensor_3d(ctx, GGML_TYPE_F32, 4, SEP_BINS, T),
++                                    ggml_new_tensor_3d(ctx, GGML_TYPE_F32, 2, n, 1) };
++    struct ggml_tensor *  h[2] = { in[0], in[1] }, *skip[2][SEP_DEPTH], *place[2];
++    int64_t               length[2][SEP_DEPTH];
++    for (int b = 0; b < 2; b++) {
++        ggml_set_input(in[b]);
++        for (int l = 0; l < SEP_DEPTH; l++) {
++            length[b][l] = h[b]->ne[1];
++            h[b]         = sep_down(ctx, &model->branch[b].down[l], h[b], b == 0);
++            if (b == 0 && l == 0) {
++                h[b] = ggml_add(ctx, h[b], model->bins);
++            }
++            skip[b][l] = h[b];
++        }
++    }
++    const int64_t F = h[0]->ne[1], S = h[1]->ne[1];
++    for (int b = 0; b < 2; b++) {
++        const SepBranch * br = &model->branch[b];
++        h[b]                 = ggml_reshape_2d(ctx, h[b], h[b]->ne[0], h[b]->ne[1] * h[b]->ne[2]);
++        if (br->wide_w) {
++            h[b] = mert_linear(ctx, br->wide_w, br->wide_b, h[b]);
++        }
++        place[b] = ggml_new_tensor_2d(ctx, GGML_TYPE_F32, h[b]->ne[0], h[b]->ne[1]);
++        ggml_set_input(place[b]);
++        h[b] = ggml_add(ctx, mert_layer_norm(ctx, h[b], br->in_w, br->in_b, SEP_EPS), place[b]);
++    }
++    const int d = (int) h[0]->ne[0];
++    for (int l = 0; l < SEP_LAYERS; l++) {
++        struct ggml_tensor * was[2] = { h[0], h[1] };
++        for (int b = 0; b < 2; b++) {
++            h[b] = sep_layer(ctx, &model->branch[b].layers[l], was[b], l % 2 ? was[1 - b] : NULL, m->use_flash_attn);
++        }
++    }
++    for (int b = 0; b < 2; b++) {
++        const SepBranch * br = &model->branch[b];
++        if (br->slim_w) {
++            h[b] = mert_linear(ctx, br->slim_w, br->slim_b, h[b]);
++        }
++        h[b] = ggml_reshape_3d(ctx, h[b], h[b]->ne[0], b ? S : F, b ? 1 : T);
++        for (int l = 0; l < SEP_DEPTH; l++) {
++            h[b] = sep_up(ctx, &br->up[l], h[b], skip[b][SEP_DEPTH - 1 - l], length[b][SEP_DEPTH - 1 - l], b == 0,
++                          l == SEP_DEPTH - 1);
++        }
++    }
++    std::vector<struct ggml_tensor *> made[2];
++    for (int source : wanted) {
++        for (int b = 0; b < 2; b++) {
++            const int64_t        C = b ? 2 : 4;
++            struct ggml_tensor * v = ggml_cont(ctx, ggml_view_3d(ctx, h[b], C, h[b]->ne[1], h[b]->ne[2], h[b]->nb[1], h[b]->nb[2],
++                                                                 (size_t) (source * C) * h[b]->nb[0]));
++            ggml_set_output(v);
++            ggml_build_forward_expand(gf, v);
++            made[b].push_back(v);
++        }
++    }
++    if (!ggml_backend_sched_alloc_graph(m->sched, gf)) {
++        fprintf(stderr, "[Separator] FATAL: graph alloc failed\n");
++        return false;
++    }
++    std::vector<float> where[2];
++    sep_positions(d, (int) F, T, (int) S, &where[0], &where[1]);
++    ggml_backend_tensor_set(in[0], spec.data(), 0, spec.size() * sizeof(float));
++    ggml_backend_tensor_set(in[1], wave.data(), 0, wave.size() * sizeof(float));
++    for (int b = 0; b < 2; b++) {
++        ggml_backend_tensor_set(place[b], where[b].data(), 0, where[b].size() * sizeof(float));
++    }
++    if (ggml_backend_sched_graph_compute(m->sched, gf) != GGML_STATUS_SUCCESS) {
++        fprintf(stderr, "[Separator] FATAL: graph compute failed\n");
++        return false;
++    }
++    out->assign(wanted.size() * x.size(), 0.0f);
++    for (size_t i = 0; i < wanted.size(); i++) {
++        float * to = out->data() + i * x.size();
++        ggml_backend_tensor_get(made[0][i], spec.data(), 0, spec.size() * sizeof(float));
++        ggml_backend_tensor_get(made[1][i], wave.data(), 0, wave.size() * sizeof(float));
++        for (float & v : spec) {
++            v = v * dev[0] + mean[0];
++        }
++        sep_samples(m, spec.data(), T, n, to);
++        for (size_t t = 0; t < wave.size(); t++) {
++            to[t] += wave[t] * dev[1] + mean[1];
++        }
++    }
++    return true;
++}
++
++// A recording, interleaved stereo at 44.1 kHz, to the sources wanted, each
++// interleaved stereo of the same length, in the order asked for
++static bool sep_separate(Separator *                       m,
++                         const std::vector<float> &        audio,
++                         const std::vector<std::string> &  wanted,
++                         std::vector<std::vector<float>> * out,
++                         bool (*cancelled)(void *),
++                         void * cancel_data) {
++    Timer     timer;
++    const int n = m->segment, step = (int) (0.75 * n), total = (int) (audio.size() / 2);
++    if (total < 2) {
++        fprintf(stderr, "[Separator] FATAL: nothing to separate\n");
++        return false;
++    }
++    std::vector<int> index;
++    for (const std::string & name : wanted) {
++        auto it = std::find(m->sources.begin(), m->sources.end(), name);
++        if (it == m->sources.end()) {
++            fprintf(stderr, "[Separator] FATAL: this model has no %s\n", name.c_str());
++            return false;
++        }
++        index.push_back((int) (it - m->sources.begin()));
++    }
++    std::vector<float> mono((size_t) total), x(audio);
++    for (int t = 0; t < total; t++) {
++        mono[(size_t) t] = 0.5f * (audio[(size_t) 2 * t] + audio[(size_t) 2 * t + 1]);
++    }
++    float mean, dev;
++    sep_level(mono.data(), mono.size(), &mean, &dev);
++    dev += 1e-8f;
++    for (float & v : x) {
++        v = (v - mean) / dev;
++    }
++    // A segment counts for most in its middle
++    std::vector<float> weight((size_t) n), sum((size_t) total, 0.0f);
++    for (int t = 0; t < n; t++) {
++        weight[(size_t) t] = (float) std::min(t + 1, n - t) / (float) (n - n / 2);
++    }
++    for (int at = 0; at < total; at += step) {
++        for (int t = 0; t < std::min(n, total - at); t++) {
++            sum[(size_t) (at + t)] += weight[(size_t) t];
++        }
++    }
++    out->assign(wanted.size(), std::vector<float>(audio.size(), 0.0f));
++    for (size_t which = 0; which < m->gives.size(); which++) {
++        std::vector<int>    here;
++        std::vector<size_t> slot;
++        for (size_t i = 0; i < index.size(); i++) {
++            if (std::count(m->gives[which].begin(), m->gives[which].end(), index[i])) {
++                here.push_back(index[i]);
++                slot.push_back(i);
++            }
++        }
++        if (here.empty()) {
++            continue;
++        }
++        if (!sep_load_model(m, (int) which)) {
++            return false;
++        }
++        for (int at = 0; at < total; at += step) {
++            if (cancelled && cancelled(cancel_data)) {
++                return false;
++            }
++            // A short last segment is heard with what comes before it, and silence after
++            const int          length = std::min(n, total - at), before = (n - length) / 2;
++            std::vector<float> piece((size_t) 2 * n, 0.0f), made;
++            for (int t = 0; t < n; t++) {
++                const int from = at - before + t;
++                if (from >= 0 && from < total) {
++                    piece[(size_t) 2 * t]     = x[(size_t) 2 * from];
++                    piece[(size_t) 2 * t + 1] = x[(size_t) 2 * from + 1];
++                }
++            }
++            if (!sep_segment(m, m->models[which].get(), piece, here, &made)) {
++                return false;
++            }
++            for (size_t i = 0; i < here.size(); i++) {
++                const float * from = made.data() + i * piece.size() + (size_t) 2 * before;
++                float *       to   = (*out)[slot[i]].data() + (size_t) 2 * at;
++                for (int t = 0; t < length; t++) {
++                    const float w = weight[(size_t) t] / sum[(size_t) (at + t)];
++                    to[2 * t] += w * from[2 * t];
++                    to[2 * t + 1] += w * from[2 * t + 1];
++                }
++            }
++        }
++    }
++    for (auto & one : *out) {
++        for (float & v : one) {
++            v = v * dev + mean;
++        }
++    }
++    fprintf(stderr, "[Separator] %zu of %zu sources of %.1f s of audio, %.0f ms\n", wanted.size(), m->sources.size(),
++            (double) total / SEP_SAMPLE_RATE, timer.ms());
++    return true;
++}
+diff --git a/tools/yue-server.cpp b/tools/yue-server.cpp
+index d41ba80..a905cb2 100644
+--- a/tools/yue-server.cpp
++++ b/tools/yue-server.cpp
+@@ -27,6 +27,7 @@
+ #include <deque>
+ #include <functional>
+ #include <memory>
++#include <filesystem>
+ #include <mutex>
+ #include <random>
+ #include <string>
+@@ -177,6 +178,10 @@ struct Job {
+     std::string            result_mime;
+     std::atomic<bool>      cancel{ false };
+ 
++    // A recording's stems are hundreds of MB, so they are let go of once sent
++    bool              once = false;
++    std::atomic<bool> sent{ false };
++
+     // the opening of the song while the rest is written (early.h), under their
+     // own lock: they are read while the job runs
+     struct Piece {
+@@ -467,6 +472,7 @@ static std::string  g_model_path;
+ static std::string  g_vae_path;
+ static std::string  g_transcriber_path;
+ static std::string  g_tokenizer_path;
++static std::string  g_listeners_dir;  // the aligner and the separators, looked for when a job asks
+ 
+ static void on_signal(int) {
+     active_job_cancel();
+@@ -508,8 +514,27 @@ static void handle_props(const httplib::Request &, httplib::Response & res) {
+     for (const char * f : { "plan", "adapter_halves", "harmony", "adapters_rescan", "early" }) {
+         yyjson_mut_arr_add_str(doc, features, f);
+     }
++    if (!g_listeners_dir.empty()) {
++        yyjson_mut_arr_add_str(doc, features, "align");
++        yyjson_mut_arr_add_str(doc, features, "separate");
++    }
+     yyjson_mut_obj_add_val(doc, root, "features", features);
+ 
++    // The listeners there are now: /align and /separate take one by its name
++    yyjson_mut_val * listeners = yyjson_mut_arr(doc);
++    if (!g_listeners_dir.empty()) {
++        try {
++            for (const auto & file : std::filesystem::directory_iterator(g_listeners_dir)) {
++                if (file.path().extension() == ".gguf") {
++                    yyjson_mut_arr_add_strcpy(doc, listeners, file.path().stem().string().c_str());
++                }
++            }
++        } catch (const std::exception &) {
++            // No such directory, or a name that cannot be read: those found before it stand
++        }
++    }
++    yyjson_mut_obj_add_val(doc, root, "listeners", listeners);
++
+     // The compute device and its memory, as the driver reports it now
+     ggml_backend_dev_t dev = g_pipeline.kv_backend.backend ? ggml_backend_get_device(g_pipeline.kv_backend.backend) : nullptr;
+     if (dev) {
+@@ -677,6 +702,80 @@ static void run_tokenize(std::shared_ptr<Job> job, std::vector<float> audio) {
+     job->status.store(JobStatus::DONE);
+ }
+ 
++// What a listener gave, as raw f32, to the job
++static void listened(std::shared_ptr<Job> job, const char * what, bool ok, std::string body) {
++    active_job_set(nullptr);
++    if (!ok) {
++        fprintf(stderr, "[Server] %s job %s failed\n", what, job->id.c_str());
++        job->status.store(job->cancel.load() ? JobStatus::CANCELLED : JobStatus::FAILED);
++        return;
++    }
++    job->result_body = std::move(body);
++    job->result_mime = "application/octet-stream";
++    job->once        = true;
++    job->status.store(JobStatus::DONE);
++}
++
++// Align worker: the log probability of every letter, frame by frame, window
++// after window
++static void run_align(std::shared_ptr<Job>             job,
++                      std::string                      path,
++                      std::vector<float>               audio,
++                      std::vector<std::pair<int, int>> windows) {
++    active_job_set(job);
++    fprintf(stderr, "[Server] Align job %s: %.1f s of audio\n", job->id.c_str(),
++            (double) audio.size() / ALIGN_SAMPLE_RATE);
++    std::vector<float> out;
++    bool ok = pipeline_align(&g_pipeline, path, audio, windows, &out, server_cancel_job, (void *) &job->cancel);
++    listened(job, "Align", ok, std::string((const char *) out.data(), out.size() * sizeof(float)));
++}
++
++// Separate worker: the sources asked for, interleaved stereo, one after the other
++static void run_separate(std::shared_ptr<Job>     job,
++                         std::string              path,
++                         std::vector<float>       audio,
++                         std::vector<std::string> sources) {
++    active_job_set(job);
++    fprintf(stderr, "[Server] Separate job %s: %.1f s of audio\n", job->id.c_str(),
++            (double) audio.size() / 2 / SEP_SAMPLE_RATE);
++    std::vector<std::vector<float>> out;
++    bool ok = pipeline_separate(&g_pipeline, path, audio, sources, &out, server_cancel_job, (void *) &job->cancel);
++    std::string body;
++    for (auto & one : out) {
++        body.append((const char *) one.data(), one.size() * sizeof(float));
++        one = {};
++    }
++    listened(job, "Separate", ok, std::move(body));
++}
++
++// The parts both listeners take: "samples", raw f32, and "model", the name of a
++// GGUF in the directory of them. Answers the request itself when one is wrong.
++static bool listener_parts(const httplib::Request & req,
++                           httplib::Response &      res,
++                           std::vector<float> *     audio,
++                           std::string *            path) {
++    if (!req.is_multipart_form_data() || !req.form.has_file("samples") || !req.form.has_field("model")) {
++        res.status = 400;
++        res.set_content(json_string("error", "multipart samples and model parts required"), "application/json");
++        return false;
++    }
++    std::string name = req.form.get_field("model");
++    *path            = g_listeners_dir + "/" + name + ".gguf";
++    FILE * there     = name.empty() || name.find_first_of("/\\:") != std::string::npos || name[0] == '.' ?
++                           NULL :
++                           fopen(path->c_str(), "rb");
++    if (!there) {
++        res.status = 404;
++        res.set_content(json_string("error", "no such model here"), "application/json");
++        return false;
++    }
++    fclose(there);
++    const std::string & file = req.form.get_file("samples").content;
++    audio->resize(file.size() / sizeof(float));
++    memcpy(audio->data(), file.data(), audio->size() * sizeof(float));
++    return true;
++}
++
+ // The audio part of a track: peak normalized except WAV32, then encoded in
+ // the output format of the request
+ static std::string encode_audio(const Yue2Request & request, std::vector<float> & audio, int T_audio) {
+@@ -804,6 +903,7 @@ static void print_usage(const char * prog) {
+             "                         (default: best available)\n"
+             "  --transcriber <gguf>   SheetSage2 GGUF, MERT beside it, enables /transcribe\n"
+             "  --tokenizer <gguf>     Audio tokenizer GGUF, MERT beside it, enables /tokenize\n"
++            "  --listeners <dir>      Directory of an aligner and separators, enables /align and /separate\n"
+             "  --adapters <dir>       Directory of LoRA adapters a request can stack\n"
+             "  --host <addr>          Listen address (default: 0.0.0.0)\n"
+             "  --port <N>             Listen port (default: 8087)\n"
+@@ -840,6 +940,8 @@ int main(int argc, char ** argv) {
+             device = argv[++i];
+         } else if (!strcmp(argv[i], "--transcriber") && !last) {
+             g_transcriber_path = argv[++i];
++        } else if (!strcmp(argv[i], "--listeners") && !last) {
++            g_listeners_dir = argv[++i];
+         } else if (!strcmp(argv[i], "--tokenizer") && !last) {
+             g_tokenizer_path = argv[++i];
+         } else if (!strcmp(argv[i], "--adapters") && !last) {
+@@ -897,6 +999,8 @@ int main(int argc, char ** argv) {
+ 
+     httplib::Server svr;
+     g_svr = &svr;
++    // A recording as raw samples is more than the 100 MB it stops at by itself
++    svr.set_payload_max_length((size_t) 1 << 30);
+ 
+     // SO_REUSEADDR lets us rebind a port still in TIME_WAIT after a restart.
+     // SO_REUSEPORT is deliberately not set: a second instance on the same port
+@@ -1005,6 +1109,66 @@ int main(int argc, char ** argv) {
+         });
+     }
+ 
++    // POST /align, multipart/form-data: "samples" (raw f32, 16 kHz mono),
++    // "model", and "windows" as "start:stop,start:stop" in samples. The result
++    // is raw f32, 28 letters for each frame of each window.
++    // POST /separate: "samples" (raw f32, interleaved stereo at 44.1 kHz),
++    // "model" and "sources", names with commas between them. The result is raw
++    // f32, each source as the samples were.
++    // Both are served when a directory of their models is given.
++    if (!g_listeners_dir.empty()) {
++        svr.Post("/align", [](const httplib::Request & req, httplib::Response & res) {
++            std::vector<float> audio;
++            std::string        path;
++            if (!listener_parts(req, res, &audio, &path)) {
++                return;
++            }
++            std::vector<std::pair<int, int>> windows;
++            const std::string                text = req.form.get_field("windows");
++            for (const char * at = text.c_str(); *at;) {
++                int start = 0, stop = 0, used = 0;
++                if (sscanf(at, "%d:%d%n", &start, &stop, &used) != 2 || start < 0 || stop > (int) audio.size() ||
++                    stop - start < ALIGN_LEAST) {
++                    windows.clear();
++                    break;
++                }
++                windows.push_back({ start, stop });
++                at += used;
++                at += *at == ',';
++            }
++            if (windows.empty()) {
++                res.status = 400;
++                res.set_content(json_string("error", "windows are start:stop in samples"), "application/json");
++                return;
++            }
++            auto job = job_create();
++            work_push([job, path, audio, windows] { run_align(job, path, audio, windows); });
++            res.set_content(json_string("id", job->id), "application/json");
++        });
++        svr.Post("/separate", [](const httplib::Request & req, httplib::Response & res) {
++            std::vector<float> audio;
++            std::string        path;
++            if (!listener_parts(req, res, &audio, &path)) {
++                return;
++            }
++            std::vector<std::string> sources;
++            std::string              text = req.form.get_field("sources");
++            for (size_t at = 0; at < text.size();) {
++                size_t comma = std::min(text.find(',', at), text.size());
++                sources.push_back(text.substr(at, comma - at));
++                at = comma + 1;
++            }
++            if (sources.empty()) {
++                res.status = 400;
++                res.set_content(json_string("error", "no sources asked for"), "application/json");
++                return;
++            }
++            auto job = job_create();
++            work_push([job, path, audio, sources] { run_separate(job, path, audio, sources); });
++            res.set_content(json_string("id", job->id), "application/json");
++        });
++    }
++
+     // POST /vae, multipart/form-data: exactly one of an "audio" part (WAV or
+     // MP3, encode: raw latents out) or a "src_latents" part (raw f32 [T, 64]
+     // time major, decode: audio out), and an optional "request" part whose
+@@ -1093,6 +1257,16 @@ int main(int argc, char ** argv) {
+             res.set_content(json_string("error", "result not ready"), "application/json");
+             return;
+         }
++        if (job->once) {
++            if (job->sent.exchange(true)) {
++                res.status = 410;
++                res.set_content(json_string("error", "result already sent"), "application/json");
++                return;
++            }
++            res.set_content(std::move(job->result_body), job->result_mime);
++            job->result_body = {};
++            return;
++        }
+         res.set_content(job->result_body, job->result_mime.c_str());
+     });
+ 
+-- 
+2.43.0
+

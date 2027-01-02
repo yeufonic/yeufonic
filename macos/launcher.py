@@ -152,6 +152,8 @@ def cpp_command(cfg: dict) -> list[str]:
             "--adapters", str(MODELS / "loras")]
     if (gguf / "SheetSage2-Q8_0.gguf").exists():
         args += ["--transcriber", str(gguf / "SheetSage2-Q8_0.gguf")]
+    if (gguf / "listeners").is_dir():          # stems and Sync to audio on the GPU
+        args += ["--listeners", str(gguf / "listeners")]
     return args + shlex.split(cfg.get("cpp_engine_args", ""))
 
 

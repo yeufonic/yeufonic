@@ -121,6 +121,9 @@ def sources_for(demucs_model: str, wanted: list[str]) -> list[str] | None:
     some = [source for source in sources if source in needed]
     return some if some and len(some) < len(sources) else None
 
+# What the engine's separating node gives, in its order: a stem's place here is the output it is read from.
+ENGINE_OUTPUTS = ("vocals", "drums", "bass", "other", "guitar", "piano", "instruments", "backing_vocals")
+
 FORMATS = ["wav", "flac", "mp3"]
 
 # demucs encodes these itself.  MP3 is the only lossy choice, so it is pinned to

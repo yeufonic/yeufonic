@@ -8,9 +8,10 @@ import struct
 import subprocess
 
 import httpx
+import numpy as np
 import pytest
 
-from app import config, engine_cpp
+from app import config, engine_cpp, forced_align, stems
 from app.engine_cpp import CppEngine, adapters_for, split_tracks, translate
 from app.jobs import build_plan_graph, build_render_graph, build_transcribe_graph, extract_audio_item, extract_text_output
 
@@ -184,9 +185,11 @@ def test_split_tracks_reads_the_replay_the_audio_and_the_latents():
 class FakeServer:
     """yue2.cpp's routes, enough for one job of each kind."""
 
-    def __init__(self):
+    def __init__(self, listeners=()):
         self.requests = []
         self.jobs = {}
+        self.listeners = list(listeners)
+        self.heard = b""
 
     def __call__(self, request: httpx.Request) -> httpx.Response:
         path = request.url.path
@@ -194,11 +197,12 @@ class FakeServer:
             return httpx.Response(200, json={
                 "version": "test", "model": "/models/YuE2-3B-Q8_0.gguf",
                 "device": {"name": "CUDA0", "description": "Test GPU", "memory_free": 8 << 30, "memory_total": 12 << 30},
+                "listeners": self.listeners,
                 "adapters": [{"name": config.INSTRUMENTAL_LORA, "ar": True, "nar": False},
                              {"name": "style.safetensors", "ar": True, "nar": True}]})
         if path == "/adapters/rescan":
             return httpx.Response(200, json={"status": "queued"})
-        if path in ("/synth", "/plan", "/transcribe"):
+        if path in ("/synth", "/plan", "/transcribe", "/separate", "/align"):
             self.requests.append((path, request.content))
             job_id = f"{len(self.jobs):016x}"
             self.jobs[job_id] = path
@@ -216,6 +220,8 @@ class FakeServer:
                 return httpx.Response(200, json={"abc": "X:1\nK:D\n|abc|", "truncated": False, "lm_seed": 42})
             if kind == "/transcribe":
                 return httpx.Response(200, json={"abc": "X:1\nK:G\n|GAB|"})
+            if kind in ("/separate", "/align"):
+                return httpx.Response(200, content=self.heard, headers={"content-type": "application/octet-stream"})
             body = _multipart([("application/json", b"{}"), ("audio/wav", _wav_f32()), ("application/octet-stream", b"")])
             return httpx.Response(200, content=body, headers={"content-type": "multipart/mixed; boundary=yue2-batch-boundary"})
         return httpx.Response(404)
@@ -254,6 +260,104 @@ def test_options_say_what_this_engine_has(monkeypatch):
     assert "yue2.cpp" in config.CHECKPOINT_LABELS[config.CHECKPOINT]
     gpu = engine.gpu()
     assert gpu["name"] == "Test GPU" and gpu["vram_total"] == 12 << 30
+
+
+def test_it_separates_and_aligns_with_the_models_its_server_has(monkeypatch):
+    monkeypatch.setattr(config, "CHECKPOINT", config.CHECKPOINT)
+    engine = _engine(FakeServer(["htdemucs", "htdemucs_ft", "aligner", "something_else"]))
+    asyncio.run(engine.refresh_options())
+    assert engine.options["separate"] is True and engine.options["align"] is True
+    assert engine.options["separate_demucs"] == ["htdemucs", "htdemucs_ft"]
+    from app import jobs
+    monkeypatch.setattr(jobs, "ENGINE", engine)
+    monkeypatch.setattr(jobs, "gpu_wanted", lambda: True)
+    engine.online = True
+    can = {model: jobs._can_separate_on_engine(model) for model in ("htdemucs", "htdemucs_ft_2s", "htdemucs_6s", "bs_roformer")}
+    assert can == {"htdemucs": True, "htdemucs_ft_2s": True, "htdemucs_6s": False, "bs_roformer": False}, \
+        "a model its server does not have is left to the CPU"
+
+
+def _separate_graph(audio, model, saves):
+    graph = {"1": {"class_type": "LoadAudio", "inputs": {"audio": audio}},
+             "2": {"class_type": "Yue2Separate", "inputs": {"audio": ["1", 0], "model": model, "shifts": 1, "overlap": 0.25}}}
+    for n, stem in enumerate(saves):
+        graph[str(3 + n)] = {"class_type": "SaveAudio",
+                             "inputs": {"audio": ["2", stems.ENGINE_OUTPUTS.index(stem)], "filename_prefix": stem}}
+    return graph
+
+
+def test_a_separation_asks_only_for_the_sources_its_stems_need():
+    job = translate(_separate_graph("a.flac", "htdemucs_ft", ["vocals"]))
+    assert (job["path"], job["sources"], job["stems"]) == ("/separate", ["vocals"], {"3": "vocals"})
+    job = translate(_separate_graph("a.flac", "htdemucs", ["instruments"]))
+    assert job["sources"] == ["drums", "bass", "other"], "the instruments are everything but the voice"
+    job = translate(_separate_graph("a.flac", "htdemucs_6s", ["guitar", "vocals"]))
+    assert job["sources"] == ["vocals", "guitar"]
+
+
+def _tone(seconds=0.5, rate=44100):
+    return subprocess.run(["ffmpeg", "-v", "error", "-f", "lavfi", "-i", f"sine=frequency=440:sample_rate={rate}:duration={seconds}",
+                           "-f", "wav", "pipe:1"], capture_output=True, check=True).stdout
+
+
+def _read(path):
+    return np.frombuffer(subprocess.run(["ffmpeg", "-v", "error", "-i", str(path), "-f", "f32le", "pipe:1"],
+                                        capture_output=True, check=True).stdout, dtype="<f4")
+
+
+@pytest.mark.skipif(not shutil.which("ffmpeg"), reason="needs ffmpeg")
+def test_the_stems_come_back_each_as_its_own_file(tmp_path):
+    server = FakeServer(["htdemucs"])
+    engine = _engine(server)
+    frames = 22050
+    parts = {"vocals": 0.5, "drums": 0.25, "bass": 0.125, "other": 0.9}
+    server.heard = b"".join(np.full(frames * 2, level, dtype="<f4").tobytes() for level in parts.values())
+
+    async def go():
+        await engine.upload("song.wav", _tone())
+        job = await _finish(engine, await engine.submit(_separate_graph("song.wav", "htdemucs", ["vocals", "instruments"])))
+        assert job["status"]["status_str"] == "success", job["status"]
+        return {node: await engine.download(out["audio"][0], tmp_path / f"{node}.flac") for node, out in job["outputs"].items()}
+    files = asyncio.run(go())
+    path, sent = server.requests[0]
+    assert path == "/separate" and b"vocals,drums,bass,other" in sent and len(sent) > frames * 2 * 4, "the whole recording, in stereo"
+    vocals, instruments = _read(files["3"]), _read(files["4"])
+    assert len(vocals) == len(instruments) == frames * 2
+    assert abs(vocals.mean() - 0.5) < 1e-3
+    assert abs(instruments.max() - 1 / 1.01) < 1e-3, "turned down as a whole where it would clip"
+
+
+@pytest.mark.skipif(not shutil.which("ffmpeg"), reason="needs ffmpeg")
+def test_the_words_are_laid_over_what_the_engine_heard():
+    """Two windows of a 40 s recording, each answering with the letters of its own stretch."""
+    seconds, letters = 40, forced_align.LETTERS
+    server = FakeServer(["aligner"])
+    engine = _engine(server)
+    windows = forced_align.windows_of(seconds * 16000)
+    assert windows == [(0, 480000), (160000, 640000)]
+    song = np.full((seconds * 50, len(letters)), -12.0, dtype="<f4")
+    song[:, 0] = -0.01
+    for n, letter in enumerate("hello"):
+        at = 25 * 50 + n * 10                       # "hello" from 25 s, a letter every 0.2 s
+        song[at:at + 4, 0], song[at:at + 4, letters.index(letter)] = -12.0, -0.01
+    server.heard = b"".join(song[a // 320:a // 320 + forced_align.frames_of(b - a)].tobytes() for a, b in windows)
+    graph = {"1": {"class_type": "LoadAudio", "inputs": {"audio": "voice.wav"}},
+             "2": {"class_type": "Yue2Align", "inputs": {"audio": ["1", 0], "lyrics": "[Verse]\nhello"}},
+             "3": {"class_type": "PreviewAny", "inputs": {"source": ["2", 0]}}}
+
+    async def go():
+        await engine.upload("voice.wav", _tone(seconds, 16000))
+        return await _finish(engine, await engine.submit(graph))
+    job = asyncio.run(go())
+    assert job["status"]["status_str"] == "success", job["status"]
+    line = json.loads(job["outputs"]["3"]["text"][0])["lines"][0]
+    assert line["text"] == "hello" and abs(line["start"] - 25.0) < 0.1
+    assert b"0:480000,160000:640000" in server.requests[0][1]
+
+
+def test_an_answer_that_does_not_fit_the_recording_is_refused():
+    with pytest.raises(forced_align.ForcedAlignError, match="does not fit"):
+        forced_align.split_windows(np.zeros(28 * 10, dtype="<f4"), [(0, 480000)])
 
 
 def test_the_lora_folder_is_read_again_only_when_it_changed(monkeypatch, tmp_path):

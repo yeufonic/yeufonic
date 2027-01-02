@@ -2881,7 +2881,7 @@ async def _animate(job: dict, work: Path, video: Any) -> dict[str, Any]:
 
 # ------------------------------------------------------------ stems on the GPU
 # The engine's node orders its outputs like this; the app's names for them are the same.
-SEPARATE_OUTPUTS = ("vocals", "drums", "bass", "other", "guitar", "piano", "instruments", "backing_vocals")
+SEPARATE_OUTPUTS = stems.ENGINE_OUTPUTS
 
 
 def gpu_wanted() -> bool:
@@ -2900,7 +2900,8 @@ def _can_separate_on_engine(model: str | None = None) -> bool:
         return False
     if model and stems.is_roformer_model(model):
         return model in (ENGINE.options.get("separate_models") or [])
-    return True
+    there = ENGINE.options.get("separate_demucs")       # an engine that says which Demucs models it has (yue2.cpp)
+    return there is None or not model or stems.MODELS[model].get("demucs", model) in there
 
 
 def _engine_has_whisper() -> bool:
@@ -3075,7 +3076,8 @@ async def align_lyrics(vocal: Path, lyrics_text: str, on_progress=None, stop_eve
     """Force-align `lyrics_text` against `vocal`: runs on the engine GPU when available, else on CPU."""
     should_stop = (lambda: bool(stop_event and stop_event.is_set()))
     if _engine_can("align"):
-        if not forced_align.model_downloaded():
+        # yue2.cpp listens with a file of its own, which is there when it says it can.
+        if not ENGINE.options.get("align_own_model") and not forced_align.model_downloaded():
             models_ckpt = Path(config.MODELS_DIR) / "align" / "hub" / "checkpoints"
             if forced_align._dir_writable(models_ckpt):
                 # Native installs share a writable MODELS_DIR with ComfyUI: stream with live % progress once.

@@ -681,6 +681,8 @@ class Launcher:
                 "--adapters", str(MODELS / "loras")]
         if (gguf / "SheetSage2-Q8_0.gguf").exists():
             args += ["--transcriber", str(gguf / "SheetSage2-Q8_0.gguf")]
+        if (gguf / "listeners").is_dir():          # stems and Sync to audio on the GPU
+            args += ["--listeners", str(gguf / "listeners")]
         # engine_args is ComfyUI's (an install switched from ComfyUI keeps it): yue2.cpp has switches of its own,
         # and stops at one it does not know.
         cpp_args = shlex.split(self.cfg.get("cpp_engine_args", ""))
